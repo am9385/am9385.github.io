@@ -42,6 +42,9 @@
   };
   const icon = () => ({ idle: 'mic', ask: 'mic', rec: null, mixed: 'bars', seen: 'erase', work: 'erase', cut: 'wave', done: Sound.position() !== null ? 'pause' : 'play' })[state];
 
+  /* switch the main button off or on, and give it the keyboard focus back */
+  let hadFocus = false;
+  function lock(off) { const b = $('go'); if (off && document.activeElement === b) hadFocus = true; b.disabled = off; if (!off && hadFocus) { hadFocus = false; b.focus({ preventScroll: true }); } }
   function ring(part) { $('ring').firstElementChild.style.strokeDashoffset = 289 * (1 - part); }
   function text(id, value) { if ($(id).textContent !== value) $(id).textContent = value; }
 
@@ -57,7 +60,7 @@
     }
     text('label', LABEL[state]()); const name = icon(); if (name && $('icon').dataset.name !== name) { $('icon').dataset.name = name; $('icon').innerHTML = ICON[name]; }
     if (state !== 'rec') { $('icon').style.display = ''; $('count')?.remove(); }
-    $('go').disabled = busy; $('go').classList.toggle('busy', ['rec', 'work'].includes(state) || (state === 'done' && Sound.position() !== null));
+    lock(busy); $('go').classList.toggle('busy', ['rec', 'work'].includes(state) || (state === 'done' && Sound.position() !== null));
     $('restart').hidden = ['idle', 'ask', 'rec', 'done'].includes(state);
     $('compare').hidden = $('after').hidden = state !== 'done'; $('setup').hidden = state !== 'idle';
     $('options').hidden = !(state === 'idle' || (state === 'seen' && !heard)); $('sample').textContent = state === 'seen' ? `Add the ${noise().word} by computer` : 'Use a sample voice';
@@ -137,7 +140,7 @@
     heard = !tones.length || Fourier.heard(X, tones) > 0;
     const b = Fourier.bars(X, tones, width); job.scale = b.scale;
     Object.assign(D, { voice: b.rest, voiceTo: null, noise: b.all.map((v, i) => v - b.rest[i]), tones, label: kind === 'music' ? 'Music' : 'Whistle', cut: `${kind === 'music' ? 'Music' : 'Whistle'} deleted` });
-    show('seen'); $('go').disabled = true; await Stage.set({ view: 1, split: kind === 'none' ? 0 : 1 }, 1500); if (me === run) $('go').disabled = false;
+    show('seen'); lock(true); await Stage.set({ view: 1, split: kind === 'none' ? 0 : 1 }, 1500); if (me === run) lock(false);
   }
 
   async function remove() {
@@ -147,12 +150,12 @@
     after = result.sound; cleanNote = result.note; const { tones, width } = noise();
     D.voiceTo = Fourier.bars(Fourier.transform(after, Sound.rate), [], 0, job.scale).all.map((v, i) => Math.min(v, D.voice[i] + D.noise[i]));
     const p = Stage.peaks(after); waves.after = Stage.level(p, waves.max);
-    show('cut'); ring(0); $('go').disabled = true; if (kind === 'none') await Stage.set({ split: 1 }, 700); if (me !== run) return;
+    show('cut'); ring(0); lock(true); if (kind === 'none') await Stage.set({ split: 1 }, 700); if (me !== run) return;
     await Stage.set({ fall: 1 }, 1400); if (me !== run) return;
-    Object.assign(D, { voice: D.voiceTo, voiceTo: null, noise: new Array(Fourier.COUNT).fill(0) }); Stage.now.tint = 1; $('go').disabled = false;
+    Object.assign(D, { voice: D.voiceTo, voiceTo: null, noise: new Array(Fourier.COUNT).fill(0) }); Stage.now.tint = 1; lock(false);
   }
 
-  async function goBack() { const me = run; D.wave = waves.after; D.play = null; side = 'after'; show('done'); $('go').disabled = true; await Stage.set({ view: 0 }, 1500); if (me === run) $('go').disabled = false; }
+  async function goBack() { const me = run; D.wave = waves.after; D.play = null; side = 'after'; show('done'); lock(true); await Stage.set({ view: 0 }, 1500); if (me === run) lock(false); }
 
   /* ---------- before and after ---------- */
   function tick() { const p = Sound.position(); if (p !== null) { at = p; D.play = p; ring(p); if (Stage.now.swap === 0) Stage.draw(); requestAnimationFrame(tick); } else ticking = false; }
