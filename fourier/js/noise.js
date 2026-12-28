@@ -5,9 +5,9 @@ const Noise = (() => {
   const TUNE = 'E1 E1 F1 G1 G1 F1 E1 D1 C1 C1 D1 E1 E1.5 D.5 D2 E1 E1 F1 G1 G1 F1 E1 D1 C1 C1 D1 E1 D1.5 C.5 C2'.split(' ');
   const BEAT = .42;                                    // seconds
   const KINDS = {
-    whistle: { word: 'whistle', tones: [1000], width: 10 },
-    music: { word: 'music', tones: Object.values(NOTES), width: 26 },
-    none: { word: 'noise', tones: [], width: 0 },
+    whistle: { word: 'whistle', tones: [1000] },
+    music: { word: 'music', tones: Object.values(NOTES) },
+    none: { word: 'noise', tones: [] },
   };
 
   function samples(kind, seconds, rate) {
@@ -24,5 +24,12 @@ const Noise = (() => {
     }
     return out;
   }
-  return { KINDS, samples };
+  /* the same sound, made to repeat for ever without a click */
+  function loop(kind, rate) {
+    if (kind !== 'music') return samples(kind, 1, rate);
+    const seconds = TUNE.reduce((s, n) => s + parseFloat(n.slice(1)) * BEAT, 0), n = Math.round(seconds * rate), long = samples(kind, seconds + .06, rate), out = long.slice(0, n);
+    const first = samples(kind, .06, rate); for (let i = 0; i < long.length - n; i++) out[i] += long[n + i] - (first[i] || 0);   // the end of the last note goes under the first note
+    return out;
+  }
+  return { KINDS, samples, loop };
 })();

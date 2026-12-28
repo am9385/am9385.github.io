@@ -1,25 +1,25 @@
 /* recorder.js: microphone in, loudspeaker out. Nothing is uploaded: every sound stays on this device. */
 const Sound = (() => {
+  const RATE = 48000;                                  // samples every second, everywhere in the page
   let ctx, current = null, noise = null;
   const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };   // iPhone: use the loud speaker
 
   async function open(type = 'playback') {
     session(type);
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; try { ctx = new A({ sampleRate: RATE }); } catch { ctx = new A(); } }
     if (ctx.state !== 'running') await ctx.resume();
     return ctx;
   }
-  /* The FFT needs a power of 2: 262,144 samples are 5.5 to 6 seconds. */
-  const size = () => ctx.sampleRate > 50000 ? 2 ** 19 : 2 ** 18;
-
   function fade(a, seconds = .06) {
-    const n = Math.round(seconds * ctx.sampleRate);
+    const n = Math.round(seconds * RATE);
     for (let i = 0; i < n; i++) { a[i] *= i / n; a[a.length - 1 - i] *= i / n; }
     return a;
   }
+  const ready = new WeakMap();                         // sounds that the player already knows
   function source(a) {
-    const b = ctx.createBuffer(1, a.length, ctx.sampleRate), s = ctx.createBufferSource();
-    b.copyToChannel(Float32Array.from(a), 0); s.buffer = b;
+    const s = ctx.createBufferSource(); let b = ready.get(a);
+    if (!b) { b = ctx.createBuffer(1, a.length, RATE); b.copyToChannel(a instanceof Float32Array ? a : Float32Array.from(a), 0); ready.set(a, b); }
+    s.buffer = b;
     return s;
   }
 
@@ -27,8 +27,8 @@ const Sound = (() => {
   const loud = v => (v / 100) ** 1.5;
   function startNoise(kind, seconds, volume, ended) {
     stopNoise();
-    const s = source(Noise.samples(kind, seconds, ctx.sampleRate)), g = ctx.createGain();
-    g.gain.value = loud(volume); s.connect(g).connect(ctx.destination); s.start();
+    const s = source(Noise.loop(kind, RATE)), g = ctx.createGain(); s.loop = true;
+    g.gain.value = loud(volume); s.connect(g).connect(ctx.destination); s.start(); if (seconds) s.stop(ctx.currentTime + seconds);
     const me = noise = { s, g };
     s.onended = () => { if (noise === me) { noise = null; ended?.(); } };
   }
@@ -37,7 +37,7 @@ const Sound = (() => {
 
   /* raw microphone samples, through an audio worklet, or a script node in old browsers */
   const WORKLET = 'registerProcessor("tap",class extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}})';
-  async function tap(src, onData) {
+  async function tap(ctx, src, onData) {
     if (ctx.audioWorklet) try {
       if (!ctx.tapReady) {
         try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))); }
@@ -55,36 +55,59 @@ const Sound = (() => {
     return () => { node.onaudioprocess = null; src.disconnect(); node.disconnect(); };
   }
 
-  /* Record while the noise plays. onProgress(samples so far, done part 0..1, seconds left); done < 0 means "get ready". */
-  async function record({ kind, volume, onOpen, onProgress }) {
+  async function microphone() {
     await open('play-and-record');
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     } catch (e) { session('playback'); throw e; }
-    const n = size(), rate = ctx.sampleRate, data = new Float32Array(n);
-    let got = -Math.round(.9 * rate), finish;
-    const end = new Promise(r => finish = r), src = ctx.createMediaStreamSource(stream);
+    try { return { ctx, stream, src: ctx.createMediaStreamSource(stream) }; }
+    catch { const own = new (window.AudioContext || window.webkitAudioContext)(); return { ctx: own, stream, src: own.createMediaStreamSource(stream) }; }   // some browsers want the rate of the microphone
+  }
+  async function release(mic) { if (mic !== ctx) mic.close(); session('playback'); if (ctx.state !== 'running') await ctx.resume(); }
+
+  /* Record while the noise plays, until finish() or MAX seconds. onProgress(samples, how many, seconds); fewer than 0 means "get ready". */
+  const MAX = 300; let finish = null;
+  async function record({ kind, volume, onOpen, onProgress }) {
+    const { ctx: mic, stream, src } = await microphone(), rate = mic.sampleRate, most = MAX * rate; let data = new Float32Array(rate * 20), got = -Math.round(.7 * rate);
+    const end = new Promise(r => finish = r);
     onOpen?.();
-    if (kind !== 'none') startNoise(kind, n / rate + 3, volume);
-    const stop = await tap(src, chunk => {
-      for (let i = 0; i < chunk.length; i++, got++) if (got >= 0 && got < n) data[got] = chunk[i];
-      onProgress(data, got / n, Math.ceil((n - got) / rate));
-      if (got >= n) finish();
+    if (kind !== 'none') startNoise(kind, 0, volume);
+    const stop = await tap(mic, src, chunk => {
+      if (got + chunk.length > data.length) { const more = new Float32Array(Math.min(most, data.length * 2) + 8192); more.set(data); data = more; }
+      for (let i = 0; i < chunk.length; i++, got++) if (got >= 0) data[got] = chunk[i];
+      onProgress(data, got, got / rate, rate);
+      if (got >= most) finish();
     });
     stream.getAudioTracks()[0].onended = finish;
-    await end;
-    stop(); stream.getTracks().forEach(t => t.stop()); stopNoise(); session('playback');
-    if (ctx.state !== 'running') await ctx.resume();
-    return fade(data);
+    await end; finish = null;
+    stop(); stream.getTracks().forEach(t => t.stop()); stopNoise(); await release(mic);
+    // the last moment holds the tap on the Stop button
+    const sound = data.slice(0, Math.max(0, Math.min(got, most) - Math.round(.12 * rate)));
+    return fade(rate === RATE || !sound.length ? sound : await resample(sound, rate, RATE));
+  }
+
+  /* a sound or video file -> one channel, at most MAX seconds */
+  async function read(bytes) {
+    const copy = bytes.slice(0), name = String.fromCharCode(...new Uint8Array(copy, 0, 4)); let b;
+    try { b = await new Promise((ok, no) => { const p = ctx.decodeAudioData(bytes, ok, no); p?.catch?.(no); }); }
+    catch (e) { if (name !== 'OggS') throw e; b = await voiceMessage(copy); }              // older iPhones cannot read WhatsApp messages
+    const rate = b.sampleRate, n = Math.min(b.length, Math.round(MAX * rate)), out = new Float32Array(n), many = b.numberOfChannels;
+    for (let c = 0; c < many; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / many; }
+    return { sound: rate === RATE ? out : await resample(out, rate, RATE), seconds: b.length / rate };
+  }
+  async function voiceMessage(bytes) {
+    const lib = () => window['ogg-opus-decoder']; if (!lib()) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/ogg-opus-decoder.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+    const d = new (lib().OggOpusDecoder)(); await d.ready; const r = await d.decodeFile(new Uint8Array(bytes)); d.free();
+    return { sampleRate: r.sampleRate, length: r.samplesDecoded, numberOfChannels: r.channelData.length, getChannelData: c => r.channelData[c] };
   }
 
   /* player for the before and after sounds */
   function play(a, from, ended) {
     stop(); session('playback'); if (ctx.state !== 'running') ctx.resume();
-    const s = source(a), at = from * a.length / ctx.sampleRate;
+    const s = source(a), at = from * a.length / RATE;
     s.connect(ctx.destination); s.start(0, at);
-    const me = current = { s, length: a.length / ctx.sampleRate, zero: ctx.currentTime - at };
+    const me = current = { s, length: a.length / RATE, zero: ctx.currentTime - at };
     s.onended = () => { if (current === me) { current = null; ended?.(); } };
   }
   function stop() { const c = current; current = null; try { c?.s.stop(); } catch {} }
@@ -93,17 +116,17 @@ const Sound = (() => {
   async function resample(a, from, to) {
     if (from === to) return Float32Array.from(a);
     const o = new OfflineAudioContext(1, Math.ceil(a.length * to / from), to), b = o.createBuffer(1, a.length, from), s = o.createBufferSource();
-    b.copyToChannel(Float32Array.from(a), 0); s.buffer = b; s.connect(o.destination); s.start();
+    b.copyToChannel(a instanceof Float32Array ? a : Float32Array.from(a), 0); s.buffer = b; s.connect(o.destination); s.start();
     return (await o.startRendering()).getChannelData(0);
   }
 
   function wav(a) {
     const v = new DataView(new ArrayBuffer(44 + a.length * 2)), text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     text(0, 'RIFF'); v.setUint32(4, 36 + a.length * 2, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, ctx.sampleRate, true); v.setUint32(28, ctx.sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, a.length * 2, true);
+    v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, a.length * 2, true);
     a.forEach((q, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, q)) * 32767, true));
     return new Blob([v], { type: 'audio/wav' });
   }
 
-  return { open, size, fade, record, play, stop, position, startNoise, stopNoise, setVolume, resample, wav, noiseOn: () => !!noise, get rate() { return ctx.sampleRate; }, decode: b => ctx.decodeAudioData(b) };
+  return { open, microphone, release, fade, record, read, MAX, finish: () => finish?.(), play, stop, position, startNoise, stopNoise, setVolume, resample, wav, noiseOn: () => !!noise, rate: RATE };
 })();

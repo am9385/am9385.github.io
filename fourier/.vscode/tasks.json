@@ -4,7 +4,7 @@
     {
       "label": "server", "type": "shell", "isBackground": true,
       "command": "python3 -u -m http.server 5500", "windows": { "command": "py -u -m http.server 5500" },
-      "problemMatcher": { "pattern": { "regexp": "^$" }, "background": { "activeOnStart": true, "beginsPattern": "^.*$", "endsPattern": "Serving HTTP" } }
+      "problemMatcher": { "pattern": { "regexp": "^$" }, "background": { "activeOnStart": true, "beginsPattern": "^Starting server$", "endsPattern": "Serving HTTP" } }
     }
   ]
 }

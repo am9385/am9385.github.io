@@ -1,6 +1,0 @@
-{
-  "version": "0.2.0",
-  "configurations": [
-    { "name": "Open the website", "type": "chrome", "request": "launch", "url": "http://localhost:5500", "webRoot": "${workspaceFolder}", "preLaunchTask": "server" }
-  ]
-}

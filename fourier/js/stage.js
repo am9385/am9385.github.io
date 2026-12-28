@@ -11,8 +11,8 @@ const Stage = (() => {
   /* animated values, all 0..1. view: time to frequency. split: plum to navy and red. fall: the noise disappears.
      swap: one wave to another. tint: plum wave to navy wave */
   const now = { view: 0, split: 0, fall: 0, swap: 0, tint: 0 };
-  const data = { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, idle: true };
-  let W = 0, H = 0, move = null, hot = false, frame = 0;
+  const data = { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, from: 0, idle: true };
+  let W = 0, H = 0, move = null, hot = -1, frame = 0;
 
   const peaks = a => { const s = a.length / N, out = new Array(N).fill(0); for (let i = 0; i < N; i++) for (let k = Math.floor(i * s); k < (i + 1) * s; k += 2) out[i] = Math.max(out[i], Math.abs(a[k] || 0)); return out; };
   const level = (p, max) => p.map(v => (v / (max || 1)) ** .8);
@@ -32,11 +32,11 @@ const Stage = (() => {
     if (!W) return;
     g.clearRect(0, 0, W, H);
     const small = W < 600, big = W > 1400, floor = H - 30, top = small ? 46 : 54, mid = (H - 26) / 2, p = pad(), slot = (W - 2 * p) / N, w = slot * .62, t = performance.now() / 1000;
-    const fonts = 'Outfit, Segoe UI, Arial, sans-serif';
+    const fonts = 'Outfit, PlexArabic, Segoe UI, Arial, sans-serif';
     // axis
     g.fillStyle = SOFT; g.font = `${small ? 13 : big ? 19 : 15}px ${fonts}`; g.textAlign = 'center';
-    g.globalAlpha = clamp(now.view * 2 - 1); for (const f of [500, 1000, 1500, 2000]) g.fillText(f.toLocaleString('en-US') + (f === 2000 ? ' Hz' : ''), X(f), H - 8);
-    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const s = Math.floor(data.seconds); for (let i = 0; i <= s; i++) { g.textAlign = i ? 'center' : 'left'; g.fillText(i + (i === s ? ' s' : ''), p + i / data.seconds * (W - 2 * p), H - 8); } }
+    g.globalAlpha = clamp(now.view * 2 - 1); for (const n of [1, 2, 3, 4]) { const f = n * Fourier.STEP * 20; g.fillText(f.toLocaleString('en-US') + (n === 4 ? ' Hz' : ''), X(f), H - 8); }
+    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const all = data.seconds, every = [.5, 1, 2, 5, 10, 15, 30, 60].find(s => all / s <= (small ? 6 : 10)) || 60, from = Math.ceil(data.from / every) * every, name = t => data.from + all >= 60 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : t + ' s'; for (let t = from; t <= data.from + all; t += every) { const x = p + (t - data.from) / all * (W - 2 * p); g.textAlign = x < 20 ? 'left' : x > W - 24 ? 'right' : 'center'; g.fillText(name(t), x, H - 8); } }
     g.globalAlpha = 1;
     for (let i = 0; i < N; i++) {
       const x = p + i * slot + (slot - w) / 2, v = ease(clamp(now.view * 1.7 - .7 * i / N));
@@ -56,12 +56,14 @@ const Stage = (() => {
     }
     // names in the frequency view
     const show = clamp(now.view * 3 - 2);
+    if (data.voice && show && hot >= 0 && now.fall === 0) { g.globalAlpha = .09 * show; g.fillStyle = rgb(NAVY); g.beginPath(); g.rect(p + hot * slot - slot * .4, top - 4, slot * 1.8, floor - top + 4); g.fill(); g.globalAlpha = 1; }
     if (data.voice && show && data.tones.length) {
       g.globalAlpha = show; g.fillStyle = rgb(RED); g.font = `600 ${small ? 18 : big ? 32 : 24}px ${fonts}`;
-      const x = X(data.tones[0]), one = data.tones.length === 1, text = now.fall > .5 ? data.cut : data.label;
-      if (now.fall > 0) { g.strokeStyle = rgb(RED); g.lineWidth = 1.5; g.setLineDash([4, 5]); for (const f of data.tones) g.strokeRect(X(f) - slot * .95, top, slot * 1.9, floor - top); g.setLineDash([]); }
-      g.textAlign = one ? 'left' : 'center'; g.fillText(text, one ? x + slot * 1.6 + 4 : (X(data.tones[0]) + X(data.tones[4])) / 2, one ? top + (small ? 16 : 20) : top - (small ? 14 : 16));
-      if (hot && now.fall === 0) { g.globalAlpha = .1 * show; g.fillStyle = rgb(RED); for (const f of data.tones) g.fillRect(X(f) - slot * 2, top - 6, slot * 4, floor - top + 6); }
+      const text = now.fall > .5 ? data.cut : data.label, xs = data.tones.map(X), one = xs.length === 1, wide = g.measureText(text).width;
+      if (now.fall > 0) { g.strokeStyle = rgb(RED); g.lineWidth = 1.5; g.setLineDash([4, 5]); for (const x of xs) g.strokeRect(x - slot * .95, top, slot * 1.9, floor - top); g.setLineDash([]); }
+      const right = xs[0] + slot * 1.6 + 4; g.textAlign = 'left';
+      if (one) g.fillText(text, right + wide < W - 4 ? right : xs[0] - slot * 1.6 - 4 - wide, top + (small ? 16 : 20));
+      else g.fillText(text, Math.max(4, Math.min(W - wide - 4, (xs[0] + xs[xs.length - 1] - wide) / 2)), top - (small ? 14 : 16));
       g.globalAlpha = 1;
     }
     if (data.play !== null && now.view === 0) { const x = p + data.play * (W - 2 * p); g.fillStyle = rgb(RED); g.fillRect(x - 1, 4, 2, H - 34); }
@@ -84,10 +86,16 @@ const Stage = (() => {
   /* idle ripple: runs only while nothing is recorded and the page is visible */
   function idle() { cancelAnimationFrame(frame); if (data.idle && !calm) { draw(); frame = requestAnimationFrame(idle); } else draw(); }
 
-  /* is this point on a red bar? */
-  const onNoise = e => { const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, d = Math.max(22, W / N * 2.5); return data.tones.some(f => Math.abs(X(f) - x) < d); };
+  /* which bar is under this point? A red bar is easier to hit, because a finger is wider than a bar. */
+  const which = e => {
+    const x = e.clientX - canvas.getBoundingClientRect().left, slot = (W - 2 * pad()) / N, near = data.tones.filter(f => Math.abs(X(f) - x) < Math.max(slot * .7, e.pointerType === 'touch' ? 12 : 0)).sort((a, b) => Math.abs(X(a) - x) - Math.abs(X(b) - x))[0];
+    if (near !== undefined) return Math.round((near - Fourier.LOW) / Fourier.STEP);
+    let i = Math.max(0, Math.min(N - 1, Math.floor((x - pad()) / slot))); const reach = e.pointerType === 'touch' ? Math.ceil(12 / slot) : 0, tall = k => data.voice[k] + data.noise[k];
+    for (let k = Math.max(0, i - reach); k <= Math.min(N - 1, i + reach); k++) if (tall(k) > 2 * tall(i)) i = k;    // a tall bar nearby is what the finger wanted
+    return i;
+  };
   const at = e => { const r = canvas.getBoundingClientRect(), p = pad(); return clamp((e.clientX - r.left - p) / (W - 2 * p)); };
   new ResizeObserver(resize).observe(canvas);
   document.fonts?.ready.then(() => draw());
-  return { data, now, set, draw, idle, peaks, level, onNoise, at, canvas, hover(v) { if (v !== hot) { hot = v; draw(); } } };
+  return { data, now, set, draw, idle, peaks, level, which, at, canvas, hover(v) { if (v !== hot) { hot = v; draw(); } } };
 })();
