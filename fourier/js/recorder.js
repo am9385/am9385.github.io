@@ -90,7 +90,8 @@ const Sound = (() => {
   /* a sound or video file -> one channel, at most MAX seconds */
   async function read(bytes) {
     const copy = bytes.slice(0), name = String.fromCharCode(...new Uint8Array(copy, 0, 4)); let b;
-    try { b = await new Promise((ok, no) => { const p = ctx.decodeAudioData(bytes, ok, no); p?.catch?.(no); }); }
+    // Safari gives an empty error for a file that is not a sound, and some versions never answer: wait 10 seconds, and 2 more for each MB
+    try { b = await new Promise((ok, no) => { setTimeout(() => no(Error('no answer')), 10000 + bytes.byteLength / 500); const bad = e => no(e || Error('not a sound')), p = ctx.decodeAudioData(bytes, ok, bad); p?.catch?.(bad); }); }
     catch (e) { if (name !== 'OggS') throw e; b = await voiceMessage(copy); }              // older iPhones cannot read WhatsApp messages
     const rate = b.sampleRate, n = Math.min(b.length, Math.round(MAX * rate)), out = new Float32Array(n), many = b.numberOfChannels;
     for (let c = 0; c < many; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / many; }

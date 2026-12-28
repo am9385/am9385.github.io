@@ -71,17 +71,18 @@ const Fourier = (() => {
         let c = 0, s = 0; for (let j = i; j < i + n; j++) { c += sound[j] * Math.cos(w * j); s += sound[j] * Math.sin(w * j); }
         const l = Math.hypot(c, s) || 1e-12; re += c / l; im += s / l; length++;
       }
-      return Math.hypot(re, im) / length > (length < 13 ? .93 : .6);   // a very short sound needs more proof
+      return Math.hypot(re, im) / length > (length < 13 ? .93 : length < 34 && f < 700 ? .88 : .6);   // a short sound needs more proof: one long vowel is steady too
     };
     const peak = f => { let best = 0, at = f; for (let k = Math.round((f - 4) / X.hz); k <= (f + 4) / X.hz; k++) if (sum[k] - sum[k - 1] > best) { best = sum[k] - sum[k - 1]; at = k * X.hz; } return at; };
     const list = [];
     for (let f = 160; f < 8100; f += 1.5) { const q = sharp(f); if (q > 8 && energy(f - 3, f + 3) > all * 2e-4) list.push([f, q]); }
     list.sort((a, b) => energy(b[0] - 3, b[0] + 3) - energy(a[0] - 3, a[0] + 3));
-    const found = [], free = f => found.every(t => Math.abs(t.f - f) > 45);
+    const found = [], brief = sound.length < 4.3 * rate, free = f => found.every(t => Math.abs(t.f - f) > 45);
     for (const [f0, q] of list) {
       if (found.length === 8) break; if (!free(f0)) continue;
       const f = peak(f0), still = steady(f), note = hints.some(h => Math.abs(h - f) < 6), copy = found.some(t => [2, 3].some(h => Math.abs(h * t.f - f) < 6));
-      if (still ? q > 9 : q > 17.5 || note || copy) found.push({ f, width: still ? 10 : 26, copy });
+      const weak = found.length && energy(f - 3, f + 3) < 6e-3 * energy(found[0].f - 3, found[0].f + 3);   // 22 dB under the first one: too quiet to be a second whistle
+      if (note || (!weak && (still ? q > 9 : copy || q > (brief && f < 700 ? 24 : 17.5)))) found.push({ f, width: still ? 10 : 26, copy });
     }
     return found.sort((a, b) => a.f - b.f);
   }

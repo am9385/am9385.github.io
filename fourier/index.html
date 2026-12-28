@@ -10,7 +10,7 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body data-state="idle">
 
@@ -54,6 +54,7 @@
 
   <div id="middle">
   <button id="go"><span id="disc"><svg id="icon" viewBox="0 0 24 24" aria-hidden="true"></svg><svg id="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.1"/></svg></span><span id="label">Record</span></button>
+  <div id="gate" hidden><a id="open" href="https://am9385.github.io/fourier/" target="_blank" rel="noopener" data-t="open">Open in the browser</a><button id="copy" class="plain" data-t="copy">Copy the link</button></div>
   <div id="links"><button id="live" class="plain" data-t="live">Live</button><button id="slow" class="plain" data-t="slow">Step by step</button><button id="sample" class="plain">Sample voice</button></div>
   </div>
 
@@ -68,20 +69,19 @@
       <button id="edit" class="plain" data-t="edit">Edit the bars</button>
       <button id="again" class="plain" data-t="again">Record again</button>
     </div>
-    <a id="open" class="soft" href="https://am9385.github.io/fourier/" target="_blank" rel="noopener" data-t="open" hidden>Open the website</a>
   </div>
 </section>
 
 <footer><span data-t="footer">MAT312, a live test of the Fourier Transform</span><button id="install" data-t="install" hidden>Install the app</button></footer>
 
-<script src="js/fourier.js?v=5"></script>
-<script src="js/noise.js?v=5"></script>
-<script src="js/recorder.js?v=5"></script>
-<script src="js/voice-model.js?v=5"></script>
-<script src="js/loudness.js?v=5"></script>
-<script src="js/live.js?v=5"></script>
-<script src="js/words.js?v=5"></script>
-<script src="js/stage.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/fourier.js?v=6"></script>
+<script src="js/noise.js?v=6"></script>
+<script src="js/recorder.js?v=6"></script>
+<script src="js/voice-model.js?v=6"></script>
+<script src="js/loudness.js?v=6"></script>
+<script src="js/live.js?v=6"></script>
+<script src="js/words.js?v=6"></script>
+<script src="js/stage.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>

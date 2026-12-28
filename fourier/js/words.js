@@ -7,11 +7,11 @@ const Words = s => {
   /* ---------------- English ---------------- */
   const en = (() => {
     const hz = f => num(f) + ' Hz', bars = n => n === 1 ? 'one bar' : `${['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] || n} bars`, noise = () => ({ whistle: 'whistle', music: 'music', none: 'noise' })[s.kind], db = d => d > 40 ? 'over 40 dB' : `${Math.max(0, Math.round(d))} dB`;
-    const problem = { nomic: 'No microphone was found. Connect one, or use the sample voice.', blocked: 'The microphone is blocked. Allow it for this website in the browser settings, or use the sample voice.', window: 'This window cannot use the microphone. Open the website in Safari or Chrome, or use the sample voice.', short: 'That was shorter than one second. Press Record, speak, then press Stop.', shortfile: 'This recording is shorter than one second. Choose a longer one.', badfile: 'This file has no sound that the browser can read. Try an MP3, M4A or WAV file.', server: 'The sample voice needs a local server. See README.md.' };
+    const problem = { nomic: 'No microphone was found. Connect one, or use the sample voice.', blocked: 'The microphone is blocked. Allow it for this website in the browser settings, or use the sample voice.', window: 'The microphone does not work inside this window. Here you can still use the sample voice or upload a recording.', short: 'That was shorter than one second. Press Record, speak, then press Stop.', shortfile: 'This recording is shorter than one second. Choose a longer one.', badfile: 'This file has no sound that the browser can read. Try an MP3, M4A or WAV file.', failed: 'The cleaning stopped before the end. Please try again, or choose a shorter recording.', server: 'The sample voice needs a local server. See README.md.' };
     return {
       dir: 'ltr', other: 'عربي', otherName: 'العربية',
       title: {
-        idle: () => s.kind === 'none' ? 'Record your voice in a noisy room' : `Record your voice over ${s.kind === 'music' ? 'music' : 'a whistle'}`,
+        idle: () => s.sealed ? 'Open the website to record' : s.kind === 'none' ? 'Record your voice in a noisy room' : `Record your voice over ${s.kind === 'music' ? 'music' : 'a whistle'}`,
         ask: () => s.file ? 'Opening your recording' : 'Allow the microphone', rec: () => 'Speak now', ready: () => 'Get ready',
         mixed: () => s.file ? 'The voice and the noise are mixed' : `Your voice and the ${noise()} are mixed`,
         seen: () => !s.heard ? `The microphone did not hear the ${noise()}` : none() ? s.kind === 'none' && !s.editing ? 'The noise is hiding in the same bars' : 'No bar is marked' : s.editing ? `${one() ? 'One bar is' : `${s.cuts.length} bars are`} marked in red` : s.kind === 'music' && s.mine ? `The music is ${bars(s.cuts.length)}` : !one() ? `The page found ${s.cuts.length} steady sounds` : plain() ? 'The whistle is one bar' : `The page found a whistle at ${hz(s.cuts[0].f)}`,
@@ -37,7 +37,7 @@ const Words = s => {
       model: () => s.modelFailed ? 'Voice model could not load' : `Loading the voice model, ${s.percent}%`,
       bar: () => one() && !s.own ? `${s.kind === 'music' && s.mine ? 'Music' : 'Whistle'}, ${hz(s.cuts[0].f)}` : s.kind === 'music' && s.mine && !s.own && !one() ? 'Music' : one() ? hz(s.cuts[0].f) : `${s.cuts.length} bars`,
       gone: () => `${one() && !s.own ? s.kind === 'music' && s.mine ? 'Music' : 'Whistle' : one() ? hz(s.cuts[0].f) : `${s.cuts.length} bars`} deleted`,
-      still: { s1: 'Record', s2: 'Transform', s3: 'Remove', s4: 'Go back', whistle: 'Whistle', music: 'Music', none: 'Real noise', volume: 'Noise volume', before: 'Before', after: 'After', live: 'Live mode', slow: 'Step by step', deep: 'Remove outside sounds too', upload: 'Upload a recording', save: 'Save sound', edit: 'Edit the bars', again: 'Record again', open: 'Open the website', footer: 'MAT312, a live test of the Fourier Transform', install: 'Install the app', drop: 'Drop the recording here' },
+      still: { s1: 'Record', s2: 'Transform', s3: 'Remove', s4: 'Go back', whistle: 'Whistle', music: 'Music', none: 'Real noise', volume: 'Noise volume', before: 'Before', after: 'After', live: 'Live mode', slow: 'Step by step', deep: 'Remove outside sounds too', upload: 'Upload a recording', save: 'Save sound', edit: 'Edit the bars', again: 'Record again', open: 'Open in the browser', copy: 'Copy the link', copied: 'Link copied', footer: 'MAT312, a live test of the Fourier Transform', install: 'Install the app', drop: 'Drop the recording here' },
     };
   })();
 
@@ -45,11 +45,11 @@ const Words = s => {
   const ar = (() => {
     const hz = f => `\u2066${num(f)} Hz\u2069`, bars = n => n === 1 ? 'عمود واحد' : n === 2 ? 'عمودين' : n < 11 ? `${n} أعمدة` : `${n} عمودًا`, noise = () => ({ whistle: 'الصفارة', music: 'الموسيقى', none: 'الضوضاء' })[s.kind], db = d => d > 40 ? 'أكثر من \u206640 dB\u2069' : `\u2066${Math.max(0, Math.round(d))} dB\u2069`;
     const secs = n => n === 1 ? 'ثانية واحدة' : n === 2 ? 'ثانيتين' : n < 11 ? `${n} ثوانٍ` : `${n} ثانية`, mins = n => n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتان' : `${n} دقائق`;
-    const problem = { nomic: 'لم نجد ميكروفونًا. وصّل واحدًا أو استخدم الصوت الجاهز.', blocked: 'الميكروفون ممنوع. اسمح به لهذا الموقع من إعدادات المتصفح، أو استخدم الصوت الجاهز.', window: 'هذه النافذة لا تستطيع استخدام الميكروفون. افتح الموقع في Safari أو Chrome، أو استخدم الصوت الجاهز.', short: 'التسجيل أقصر من ثانية. اضغط سجّل، تكلم، ثم اضغط إيقاف.', shortfile: 'هذا الملف أقصر من ثانية. اختر تسجيلًا أطول.', badfile: 'لا يوجد في هذا الملف صوت يستطيع المتصفح قراءته. جرّب MP3 أو M4A أو WAV.', server: 'الصوت الجاهز يحتاج إلى خادم محلي. اقرأ README.md.' };
+    const problem = { nomic: 'لم نجد ميكروفونًا. وصّل واحدًا أو استخدم الصوت الجاهز.', blocked: 'الميكروفون ممنوع. اسمح به لهذا الموقع من إعدادات المتصفح، أو استخدم الصوت الجاهز.', window: 'الميكروفون لا يعمل داخل هذه النافذة. يمكنك هنا استخدام الصوت الجاهز أو رفع تسجيل.', short: 'التسجيل أقصر من ثانية. اضغط سجّل، تكلم، ثم اضغط إيقاف.', shortfile: 'هذا الملف أقصر من ثانية. اختر تسجيلًا أطول.', badfile: 'لا يوجد في هذا الملف صوت يستطيع المتصفح قراءته. جرّب MP3 أو M4A أو WAV.', failed: 'توقف التنظيف قبل النهاية. حاول مرة أخرى أو اختر تسجيلًا أقصر.', server: 'الصوت الجاهز يحتاج إلى خادم محلي. اقرأ README.md.' };
     return {
       dir: 'rtl', other: 'EN', otherName: 'English',
       title: {
-        idle: () => s.kind === 'none' ? 'سجّل صوتك في مكان به ضوضاء' : s.kind === 'music' ? 'سجّل صوتك مع الموسيقى' : 'سجّل صوتك مع صفارة',
+        idle: () => s.sealed ? 'افتح الموقع لتسجّل صوتك' : s.kind === 'none' ? 'سجّل صوتك في مكان به ضوضاء' : s.kind === 'music' ? 'سجّل صوتك مع الموسيقى' : 'سجّل صوتك مع صفارة',
         ask: () => s.file ? 'نفتح التسجيل' : 'اسمح باستخدام الميكروفون', rec: () => 'تكلم الآن', ready: () => 'استعد',
         mixed: () => s.file ? 'الصوت والضوضاء مختلطان' : s.kind === 'none' ? 'صوتك والضوضاء مختلطان' : `صوتك و${noise()} مختلطان`,
         seen: () => !s.heard ? `الميكروفون لم يسمع ${noise()}` : none() ? s.kind === 'none' && !s.editing ? 'الضوضاء مختبئة في نفس الأعمدة' : 'لا يوجد عمود محدد' : s.editing ? `حددت ${bars(s.cuts.length)} بالأحمر` : s.kind === 'music' && s.mine ? `الموسيقى هي ${bars(s.cuts.length)}` : !one() ? `وجدنا ${bars(s.cuts.length)} لأصوات ثابتة` : plain() ? 'الصفارة عمود واحد' : `وجدنا صفارة عند ${hz(s.cuts[0].f)}`,
@@ -75,7 +75,7 @@ const Words = s => {
       model: () => s.modelFailed ? 'لم نستطع تحميل نموذج الصوت' : `نحمّل نموذج الصوت، \u2066${s.percent}%\u2069`,
       bar: () => one() && !s.own ? `\u2067${s.kind === 'music' && s.mine ? 'موسيقى' : 'صفارة'}، ${hz(s.cuts[0].f)}\u2069` : s.kind === 'music' && s.mine && !s.own && !one() ? 'موسيقى' : one() ? hz(s.cuts[0].f) : bars(s.cuts.length),
       gone: () => one() ? 'حذفنا العمود' : `حذفنا ${bars(s.cuts.length)}`,
-      still: { s1: 'سجّل', s2: 'حوّل', s3: 'احذف', s4: 'ارجع', whistle: 'صفارة', music: 'موسيقى', none: 'ضوضاء حقيقية', volume: 'مستوى الضوضاء', before: 'قبل', after: 'بعد', live: 'مباشر', slow: 'خطوة بخطوة', deep: 'احذف الأصوات الخارجية أيضًا', upload: 'ارفع تسجيلًا', save: 'احفظ الصوت', edit: 'عدّل الأعمدة', again: 'سجّل مرة أخرى', open: 'افتح الموقع', footer: 'MAT312، تجربة حية لتحويل فورييه', install: 'ثبّت التطبيق', drop: 'أفلت التسجيل هنا' },
+      still: { s1: 'سجّل', s2: 'حوّل', s3: 'احذف', s4: 'ارجع', whistle: 'صفارة', music: 'موسيقى', none: 'ضوضاء حقيقية', volume: 'مستوى الضوضاء', before: 'قبل', after: 'بعد', live: 'مباشر', slow: 'خطوة بخطوة', deep: 'احذف الأصوات الخارجية أيضًا', upload: 'ارفع تسجيلًا', save: 'احفظ الصوت', edit: 'عدّل الأعمدة', again: 'سجّل مرة أخرى', open: 'افتح في المتصفح', copy: 'انسخ الرابط', copied: 'تم نسخ الرابط', footer: 'MAT312، تجربة حية لتحويل فورييه', install: 'ثبّت التطبيق', drop: 'أفلت التسجيل هنا' },
     };
   })();
   return { en, ar };

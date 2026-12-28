@@ -5,6 +5,7 @@
 {
   const $ = id => document.getElementById(id), body = document.body, D = Stage.data;
   const framed = self !== top;
+  let sealed = !navigator.mediaDevices?.getUserMedia || (framed && !!window.OFFLINE);   // this window can never use the microphone, for example a preview inside another app
   let state = 'idle', kind = 'whistle', deep = true, side = 'after', run = 0;
   let weak = 0, began = 0, took = 0;                  // weak = first empty band, in 500 Hz
   let file = '', long = 0, mine = false, over = [0, 0];   // name of the uploaded recording, its full length, "the page made this noise itself", voice above noise
@@ -20,7 +21,7 @@
 
   /* ---------- words: words.js has every sentence in two languages; this is what it may ask about ---------- */
   const say = {
-    get state() { return state; }, get kind() { return now(); }, get file() { return file; }, get problem() { return problem; }, get cuts() { return cuts; }, get own() { return cuts.some(c => c.own); }, get mine() { return mine; }, get heard() { return heard; }, get editing() { return editing; },
+    get state() { return state; }, get kind() { return now(); }, get file() { return file; }, get problem() { return problem || (sealed ? 'window' : ''); }, get sealed() { return sealed; }, get cuts() { return cuts; }, get own() { return cuts.some(c => c.own); }, get mine() { return mine; }, get heard() { return heard; }, get editing() { return editing; },
     get outside() { return outside(); }, get cleanNote() { return cleanNote; }, get long() { return long; }, get X() { return X; }, get samples() { return before.length; }, get seconds() { return before.length / Sound.rate; }, get removed() { return removed; }, get quieter() { return quieter; }, get far() { return far; }, get took() { return took; },
     get filled() { return weak && outside() && !cleanNote; }, get over() { return over; }, get left() { return left(); }, get loading() { return !VoiceModel.ready && outside() && !failed; }, get percent() { return Math.round((state === 'work' && !this.loading ? job.progress : VoiceModel.progress) * 100); }, get modelFailed() { return failed; },
     get playing() { return Sound.position() !== null; }, get noiseOn() { return Sound.noiseOn(); }, get listening() { return listening; }, get looking() { return looking; }, get clock() { return clock; }, get ending() { return clock > Sound.MAX - 30; }, get cutting() { return cutting; }, get hearing() { return hearing; }, get squeal() { return squeal; },
@@ -40,7 +41,8 @@
 
   /* switch the main button off or on, and give it the keyboard focus back */
   let hadFocus = false;
-  function lock(off) { const b = $('go'); off ||= (auto && !['idle', 'rec', 'done'].includes(state)) || (state === 'seen' && !cuts.length && !outside()) || (state === 'live' && !cuts.length); if (off && document.activeElement === b) hadFocus = true; b.disabled = off; if (!off && hadFocus) { hadFocus = false; b.focus({ preventScroll: true }); } }
+  let held = false;                                    // a step holds the button until its picture is ready, even if the language changes
+  function lock(off, step = true) { const b = $('go'); if (step) held = off; off ||= (auto && !['idle', 'rec', 'done'].includes(state)) || (state === 'seen' && !cuts.length && !outside()) || (state === 'live' && !cuts.length); if (off && document.activeElement === b) hadFocus = true; b.disabled = off; if (!off && hadFocus) { hadFocus = false; b.focus({ preventScroll: true }); } }
   function ring(part) { $('ring').firstElementChild.style.strokeDashoffset = 302 * (1 - part); }
   function text(id, value) { if ($(id).textContent !== value) $(id).textContent = value; }
 
@@ -54,12 +56,12 @@
 text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formula[state]?.() || ''; if ($('formula').innerHTML !== f) $('formula').innerHTML = f; text('facts', T.facts[state]?.() || '');
     }
     text('label', T.label[state]()); const name = icon(); if (name && $('icon').dataset.name !== name) { $('icon').dataset.name = name; $('icon').innerHTML = ICON[name]; }
-    lock(busy); $('go').classList.toggle('busy', state === 'work' || (state === 'done' && Sound.position() !== null));
+    if (next !== undefined) held = false; lock(busy || held, false); $('go').classList.toggle('busy', state === 'work' || (state === 'done' && Sound.position() !== null));
     $('restart').hidden = ['idle', 'ask', 'rec', 'done'].includes(state);
     $('compare').hidden = $('after').hidden = state !== 'done'; $('slow').hidden = $('upload').hidden = state !== 'idle'; $('live').hidden = state !== 'idle' || !Live.possible; $('listen').hidden = !(state === 'live' || (state === 'seen' && !auto && heard)); $('listen').setAttribute('aria-pressed', state === 'live' ? hearing : listening); text('listen', T.listen()); text('restart', T.restart()); $('setup').hidden = state !== 'idle';
     $('options').hidden = state !== 'idle'; $('sample').hidden = !(state === 'idle' || (state === 'seen' && !heard)); text('sample', T.sample());
     document.querySelector('.switch').hidden = $('model').hidden = state !== 'idle';
-    const blocked = state === 'idle' && problem === 'window'; $('open').hidden = !blocked; $('save').hidden = framed; body.classList.toggle('problem', blocked);
+    const blocked = state === 'idle' && sealed; $('gate').hidden = !blocked; $('go').hidden = blocked; if (blocked) $('slow').hidden = $('live').hidden = $('setup').hidden = true; $('save').hidden = framed;
     for (const b of document.querySelectorAll('[data-noise]')) b.setAttribute('aria-pressed', b.dataset.noise === kind);
     for (const b of document.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed', b.dataset.side === side);
     $('level').style.visibility = now() === 'none' ? 'hidden' : ''; $('deep').checked = outside(); $('deep').disabled = now() === 'none';
@@ -78,18 +80,18 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
 
   /* ---------- the steps ---------- */
   function reset() {
-    run++; Live.stop(); cutting = hearing = squeal = looking = false; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
+    run++; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
     Object.assign(D, { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], play: null, idle: true, from: 0 });
     Stage.set({ view: 0, split: 0, fall: 0, swap: 0, tint: 0 }); show('idle'); Stage.idle();
   }
 
-  const refused = e => { console.warn(e); return e.name === 'NotFoundError' ? 'nomic' : framed ? 'window' : 'blocked'; };
+  const refused = e => { console.warn(e); return e?.name === 'NotFoundError' ? 'nomic' : (sealed ||= framed || (!!window.OFFLINE && location.protocol !== 'file:')) ? 'window' : 'blocked'; };
   async function record(alone = true) {
     reset(); problem = ''; auto = alone; const me = run; show('ask');
     try {
       before = await Sound.record({
         kind, volume: $('volume').value,
-        onOpen() { D.idle = false; D.wave = new Array(Fourier.COUNT).fill(0); D.filled = 0; D.from = 0; D.seconds = 6; clock = 0; show('rec'); lock(true); text('title', T.title.ready()); text('label', T.label.ready()); },
+        onOpen() { if (me !== run) return Sound.finish(); D.idle = false; D.wave = new Array(Fourier.COUNT).fill(0); D.filled = 0; D.from = 0; D.seconds = 6; clock = 0; show('rec'); lock(true); text('title', T.title.ready()); text('label', T.label.ready()); },
         onProgress: (() => { let last = 0; return (data, got, seconds, rate) => {
           const t = performance.now(); if (t - last < 40 || got < 0 || me !== run) return;
           clock = seconds; if (!last) { text('title', T.title.rec()); lock(false); } last = t;
@@ -114,15 +116,16 @@ problem = refused(e);
       if (seconds < 1) throw Error('short');
       if (seconds > Sound.MAX + 1) long = seconds;
       before = Sound.fade(sound);
-    } catch (e) { if (me !== run) return; file = ''; problem = e.message === 'short' ? 'shortfile' : 'badfile'; show('idle'); return; }
+    } catch (e) { if (me !== run) return; file = ''; problem = e?.message === 'short' ? 'shortfile' : 'badfile'; show('idle'); return; }
     auto = true; loadModel(); recorded();
   }
   async function sample() {
-    reset(); problem = ''; auto = false; await Sound.open();
+    reset(); problem = ''; auto = false; const me = run; await Sound.open();
     const packed = window.OFFLINE?.['assets/sample-voice.mp3'];
     let bytes; try { bytes = packed ? Uint8Array.from(atob(packed), c => c.charCodeAt(0)).buffer : await (await fetch('assets/sample-voice.mp3')).arrayBuffer(); }
-    catch { problem = 'server'; show('idle'); return; }
-    before = (await Sound.read(bytes)).sound; addNoise();
+    catch { if (me === run) { problem = 'server'; show('idle'); } return; }
+    const { sound } = await Sound.read(bytes); if (me !== run) return;
+    before = sound; addNoise();
   }
   function addNoise() {                                // mix by computer: the noise gets the same power as the voice
     const any = 2 * Math.PI * (600 + 1700 * Math.random()) / Sound.rate;   // Real noise: a whistle that the page does not know
@@ -138,11 +141,12 @@ problem = refused(e);
       await new Promise(r => setTimeout(r, 60)); if (me !== run) return;
       const strong = VoiceModel.loud(before), seen = await VoiceModel.look(before, tones, () => me === run); if (!seen) return; X = seen.X; weak = VoiceModel.missing(X);
       cuts = seen.tones.map(t => ({ f: t.f, lo: t.f - t.width, hi: t.f + t.width })); tonesFound = cuts; Fourier.fit(Math.max(0, ...cuts.map(c => c.f)));
-      began = performance.now(); heard = !tones.length || cuts.length > 0; mine = tones.length > 0 && cuts.every(c => tones.some(t => Math.abs(t - c.f) < 6)); prepare(); ready(); loud.before = await strong;
-    })();
+      began = performance.now(); heard = !tones.length || cuts.length > 0; mine = tones.length > 0 && cuts.every(c => tones.some(t => Math.abs(t - c.f) < 6)); prepare(); ready(); const s = await strong; if (me === run) loud.before = s;
+    })().catch(e => broken(me, e));
     found = new Promise(r => ready = r);
     if (auto) walk(me);
   }
+  function broken(me, e) { console.warn(e); if (me !== run) return; reset(); problem = 'failed'; show('idle'); }   // never leave the person waiting
   let found = null, ready = null;
   const wait = ms => new Promise(r => setTimeout(r, ms)), bands = () => cuts.map(c => [c.lo, c.hi]);
 
@@ -168,6 +172,7 @@ problem = refused(e);
       const strong = await VoiceModel.loud(r.sound, VoiceModel.tone(Y)); mine.took = (performance.now() - (editing ? mine.start : began)) / 1000;
       return alive() ? { sound: r.sound, strong, note, Y } : null;
     })();
+    mine.promise.catch(() => {});                      // remove() gives the message
   }
 
   /* send the bars to the picture */
@@ -177,7 +182,7 @@ problem = refused(e);
   }
 
   async function transform() {
-    const me = run; let slow = setTimeout(() => { if (me === run) { looking = true; show(); lock(true); } }, 200); await found; clearTimeout(slow); looking = false; if (me !== run) return;
+    const me = run; lock(true); let slow = setTimeout(() => { if (me === run) { looking = true; show(); lock(true); } }, 200); await found; clearTimeout(slow); looking = false; if (me !== run) return;
     D.scale = 0; paint(); show('seen'); lock(true); await Stage.set({ view: 1, split: cuts.length ? 1 : 0 }, 1500); if (me === run) lock(false);
   }
 
@@ -200,16 +205,16 @@ problem = refused(e);
 return s;
   }
   async function hearEdit() {
-    const me = run, mine = ++turn; await wait(20);     // let the picture change first
+    const me = run, mine = ++turn; await wait(20); if (me !== run || mine !== turn) return;     // let the picture change first
     const part = excerpt(), sound = await VoiceModel.loud(Sound.fade((await VoiceModel.clean(part, bands(), { voice: false })).sound));
     if (me !== run || mine !== turn || !listening || state !== 'seen') return;
     const from = Sound.position() || 0, again = start => Sound.play(sound, start, () => { if (listening && state === 'seen' && mine === turn) again(0); }); again(from < .98 ? from : 0);
   }
 
   async function remove() {
-    const me = run; if (listening) { listening = false; Sound.stop(); } Stage.hover(-1); show('work');
-    const timer = setInterval(() => { ring(job.progress); text('sub', T.sub.work()); text('label', T.label.work()); }, 80);
-    const result = await job.promise; clearInterval(timer); if (me !== run || !result) return;
+    const me = run; if (listening) { listening = false; Sound.stop(); } Stage.hover(-1); show('work'); const mine = job;
+    const timer = setInterval(() => { if (me !== run) return clearInterval(timer); ring(mine.progress); text('sub', T.sub.work()); text('label', T.label.work()); }, 80);
+    let result; try { result = await mine.promise; } catch (e) { clearInterval(timer); return broken(me, e); } clearInterval(timer); if (me !== run || !result) return;
     after = result.sound; loud.after = result.strong; cleanNote = result.note; removed = job.removed; far = Loudness.level(after, Sound.rate) < -62; quieter = Loudness.quiet(before, Sound.rate) - Loudness.quiet(after, Sound.rate);
 over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a, Sound.rate));
     took = job.took; D.voiceTo = Fourier.bars(result.Y, [], D.scale).all.map((v, i) => Math.min(v, D.voice[i] + D.noise[i]));
@@ -291,6 +296,11 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
     b.onclick = e => { if (!e.detail) press(); };          // keyboard
     b.oncontextmenu = e => e.preventDefault();
   }
+  $('copy').onclick = async () => {
+    const link = $('open').href; let ok = true;
+    try { await navigator.clipboard.writeText(link); } catch { const box = document.createElement('textarea'); box.value = link; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; body.append(box); box.select(); box.setSelectionRange(0, 99); try { ok = document.execCommand('copy'); } catch { ok = false; } box.remove(); }
+    text('copy', ok ? T.still.copied : link); setTimeout(() => text('copy', T.still.copy), ok ? 2500 : 9000);
+  };
   $('deep').onchange = () => { deep = $('deep').checked; keep(); show(); loadModel(); };
   $('volume').oninput = () => { Sound.setVolume($('volume').value); keep(); show(undefined, false); };
   $('hear').onclick = async () => { await Sound.open(); if (Sound.noiseOn()) Sound.stopNoise(); else Sound.startNoise(kind, 8, $('volume').value, () => show(undefined, false)); show(undefined, false); };
