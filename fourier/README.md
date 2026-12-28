@@ -29,6 +29,7 @@ The microphone works only on `localhost` or on an `https` address.
 | `js/noise.js` | The whistle and the five notes |
 | `js/recorder.js` | Microphone, speaker, player, saving a WAV file |
 | `js/voice-model.js` | Removes outside music and noise with a small neural network |
+| `js/loudness.js` | Makes the Before and After sounds loud and clear |
 | `js/stage.js` | Draws the bars and moves them between time and frequency |
 | `js/app.js` | The steps, the words and the buttons |
 | `models/voice.onnx`, `vendor/` | The neural network and the library that runs it |
@@ -48,6 +49,7 @@ You can type these lines in the browser console (F12) after the page opens.
 
 - Another whistle: change `tones: [1000]` in `js/noise.js`, and `1000` in the `whistle` line of `samples()`.
 - Another melody: change `NOTES` and `TUNE` in `js/noise.js`.
+- Louder or softer sound: change `TARGET` in `js/loudness.js`.
 - Colours: the first lines of `css/style.css` and of `js/stage.js`.
 
 ## Put it online

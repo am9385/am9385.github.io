@@ -81,9 +81,8 @@ const Sound = (() => {
 
   /* player for the before and after sounds */
   function play(a, from, ended) {
-    stop();
-    let max = 1e-6; for (const v of a) max = Math.max(max, Math.abs(v));
-    const s = source(Float32Array.from(a, v => v / max * .85)), at = from * a.length / ctx.sampleRate;
+    stop(); session('playback'); if (ctx.state !== 'running') ctx.resume();
+    const s = source(a), at = from * a.length / ctx.sampleRate;
     s.connect(ctx.destination); s.start(0, at);
     const me = current = { s, length: a.length / ctx.sampleRate, zero: ctx.currentTime - at };
     s.onended = () => { if (current === me) { current = null; ended?.(); } };
@@ -100,10 +99,9 @@ const Sound = (() => {
 
   function wav(a) {
     const v = new DataView(new ArrayBuffer(44 + a.length * 2)), text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-    let max = 1e-6; for (const q of a) max = Math.max(max, Math.abs(q));
     text(0, 'RIFF'); v.setUint32(4, 36 + a.length * 2, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
     v.setUint32(24, ctx.sampleRate, true); v.setUint32(28, ctx.sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, a.length * 2, true);
-    a.forEach((q, i) => v.setInt16(44 + i * 2, q / max * .9 * 32767, true));
+    a.forEach((q, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, q)) * 32767, true));
     return new Blob([v], { type: 'audio/wav' });
   }
 

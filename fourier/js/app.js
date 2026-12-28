@@ -4,8 +4,8 @@
   const $ = id => document.getElementById(id), body = document.body, D = Stage.data;
   const SITE = 'https://am9385.github.io/fourier/', framed = self !== top;
   let state = 'idle', kind = 'whistle', deep = true, side = 'after', run = 0;
-  let before = null, after = null, X = null, job = null, removed = 0, heard = true, problem = '', cleanNote = '', at = 0, ticking = false;
-  const waves = { before: null, after: null };
+  let before = null, after = null, X = null, job = null, removed = 0, heard = true, far = false, problem = '', cleanNote = '', at = 0, ticking = false;
+  const waves = { before: null, after: null }, loud = { before: null, after: null };   // loud = the versions that you hear
 
   try { const s = JSON.parse(localStorage.getItem('fourier') || '{}'); kind = Noise.KINDS[s.kind] ? s.kind : kind; deep = s.deep ?? deep; if (s.volume) $('volume').value = s.volume; } catch {}
   const keep = () => { try { localStorage.setItem('fourier', JSON.stringify({ kind, deep, volume: $('volume').value })); } catch {} };
@@ -25,7 +25,7 @@
     mixed: () => 'In time, every bar holds both sounds. There is no place to cut.',
     seen: () => !heard ? 'Turn the volume up and record again, or let the computer add it.' : kind === 'none' ? 'A small neural network decides how much of each bar is your voice.' : `Your voice is many small bars. Tap ${kind === 'music' ? 'a' : 'the'} red bar to delete it.`,
     work: () => VoiceModel.ready ? 'Looking at windows of 20 milliseconds.' : 'Loading the voice model. This happens only once.',
-    cut: () => cleanNote || 'Add these waves together again to get a sound.', done: () => 'Press play, then switch between Before and After.',
+    cut: () => cleanNote || 'Add these waves together again to get a sound.', done: () => far ? 'Your voice was very quiet. Come closer to the microphone and record again.' : 'Press play, then switch between Before and After.',
   };
   const E = s => `e<sup>${s}j2πft</sup>`;
   const FORMULA = { mixed: 'x(t)', seen: `X(f) = ∫ x(t) ${E('−')} dt`, work: `X(f) = ∫ x(t) ${E('−')} dt`, cut: () => kind === 'none' ? 'X(f) × voice part, from 0 to 1' : `X(f) = 0 ${kind === 'music' ? 'at 5 notes' : 'at 1,000 Hz'}`, done: `x(t) = ∫ X(f) ${E('')} df` };
@@ -37,15 +37,15 @@
   const LABEL = { idle: () => 'Record', ask: () => 'Waiting', rec: () => 'Speak now', mixed: () => 'Transform', seen: () => `Remove the ${noise().word}`, work: () => 'Working', cut: () => 'Go back to sound', done: () => Sound.position() !== null ? 'Pause' : 'Play' };
   const ICON = {
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', bars: '<path d="M4 20V13M9 20V5M14 20v-9M19 20V9"/>',
-    erase: '<path d="M5 20v-6M12 20V4M19 20v-8"/><path d="M8.5 7.5l7 7M15.5 7.5l-7 7"/>', wave: '<path d="M2.5 12c2-8 4.5-8 6.300 0s4.400 8 6.400 0 4.300-8 6.300 0"/>',
-    play: '<path d="M8 5l11 7-11 7z" fill="#fff"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="4"/>',
+    erase: '<path d="M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10.3 11v5M13.7 11v5"/>', wave: '<path d="M2.5 12c2-8 4.5-8 6.3 0s4.4 8 6.4 0 4.3-8 6.3 0"/>',
+    play: '<path d="M8.7 5.5l10.6 6.5-10.6 6.5z" fill="#fff"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="4"/>',
   };
   const icon = () => ({ idle: 'mic', ask: 'mic', rec: null, mixed: 'bars', seen: 'erase', work: 'erase', cut: 'wave', done: Sound.position() !== null ? 'pause' : 'play' })[state];
 
   /* switch the main button off or on, and give it the keyboard focus back */
   let hadFocus = false;
   function lock(off) { const b = $('go'); if (off && document.activeElement === b) hadFocus = true; b.disabled = off; if (!off && hadFocus) { hadFocus = false; b.focus({ preventScroll: true }); } }
-  function ring(part) { $('ring').firstElementChild.style.strokeDashoffset = 289 * (1 - part); }
+  function ring(part) { $('ring').firstElementChild.style.strokeDashoffset = 302 * (1 - part); }
   function text(id, value) { if ($(id).textContent !== value) $(id).textContent = value; }
 
   function show(next, words = true) {
@@ -127,11 +127,11 @@
     // work ahead while the person looks at the wave, so that every step answers at once
     job = { progress: 0 };
     job.promise = (async () => {
-      await new Promise(r => setTimeout(r, 60)); const full = Fourier.transform(before, Sound.rate), cut = Fourier.removeTones(full, tones, width); removed = cut.removed;
+      await new Promise(r => setTimeout(r, 60)); loud.before = Loudness.strong(before, Sound.rate); const full = Fourier.transform(before, Sound.rate), cut = Fourier.removeTones(full, tones, width); removed = cut.removed;
       job.full = full; let sound = Fourier.goBack(cut), note = '';
       if (outside()) try { sound = await VoiceModel.clean(sound, Sound.rate, () => me === run, q => { if (me === run) job.progress = q; }); if (!sound) return null; }
         catch (e) { console.warn(e); note = 'The outside sounds stayed, because the voice model could not load.'; }
-      return { sound: Sound.fade(sound), note };
+      Sound.fade(sound); return { sound, strong: Loudness.strong(sound, Sound.rate), note };
     })();
   }
 
@@ -147,7 +147,7 @@
     const me = run; show('work');
     let settled = false; const timer = setInterval(() => { ring(job.progress); text('sub', SUB.work()); if (!VoiceModel.ready && outside() && !failed) text('label', `Loading ${Math.round(VoiceModel.progress * 100)}%`); else text('label', `${Math.round(job.progress * 100)}%`); }, 80);
     const result = await job.promise; clearInterval(timer); if (me !== run || !result) return;
-    after = result.sound; cleanNote = result.note; const { tones, width } = noise();
+    after = result.sound; loud.after = result.strong; cleanNote = result.note; far = Loudness.level(after, Sound.rate) < -62; const { tones, width } = noise();
     D.voiceTo = Fourier.bars(Fourier.transform(after, Sound.rate), [], 0, job.scale).all.map((v, i) => Math.min(v, D.voice[i] + D.noise[i]));
     const p = Stage.peaks(after); waves.after = Stage.level(p, waves.max);
     show('cut'); ring(0); lock(true); if (kind === 'none') await Stage.set({ split: 1 }, 700); if (me !== run) return;
@@ -159,7 +159,7 @@
 
   /* ---------- before and after ---------- */
   function tick() { const p = Sound.position(); if (p !== null) { at = p; D.play = p; ring(p); if (Stage.now.swap === 0) Stage.draw(); requestAnimationFrame(tick); } else ticking = false; }
-  function play() { if (at > .985) at = 0; Sound.play(side === 'before' ? before : after, at, () => { at = 0; D.play = null; ring(0); Stage.draw(); show(); }); show(); if (!ticking) { ticking = true; tick(); } }
+  function play() { if (at > .985) at = 0; Sound.play(loud[side], at, () => { at = 0; D.play = null; ring(0); Stage.draw(); show(); }); show(); if (!ticking) { ticking = true; tick(); } }
   async function choose(next) {
     if (next === side) return; const playing = Sound.position() !== null; if (playing) at = Sound.position(); side = next; if (playing) play(); show();
     D.wave = waves[next === 'before' ? 'after' : 'before']; D.waveTo = waves[next]; Stage.now.swap = 0;
@@ -171,7 +171,7 @@
   $('go').onclick = () => main[state]?.();
   $('sample').onclick = () => state === 'seen' ? addNoise() : sample();
   $('restart').onclick = $('again').onclick = reset;
-  $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(Sound.wav(after)); a.download = 'clean-voice.wav'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(Sound.wav(loud.after)); a.download = 'clean-voice.wav'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   for (const b of document.querySelectorAll('[data-noise]')) b.onclick = () => { kind = b.dataset.noise; problem = ''; keep(); Sound.stopNoise(); show(); loadModel(); };
   for (const b of document.querySelectorAll('[data-side]')) b.onclick = () => choose(b.dataset.side);
   $('deep').onchange = () => { deep = $('deep').checked; keep(); show(); loadModel(); };
