@@ -11,7 +11,7 @@ const Stage = (() => {
   /* animated values, all 0..1. view: time to frequency. split: plum to navy and red. fall: the noise disappears.
      swap: one wave to another. tint: plum wave to navy wave */
   const now = { view: 0, split: 0, fall: 0, swap: 0, tint: 0 };
-  const data = { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, idle: true };
+  const data = { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, from: 0, idle: true };
   let W = 0, H = 0, move = null, hot = -1, frame = 0;
 
   const peaks = a => { const s = a.length / N, out = new Array(N).fill(0); for (let i = 0; i < N; i++) for (let k = Math.floor(i * s); k < (i + 1) * s; k += 2) out[i] = Math.max(out[i], Math.abs(a[k] || 0)); return out; };
@@ -36,7 +36,7 @@ const Stage = (() => {
     // axis
     g.fillStyle = SOFT; g.font = `${small ? 13 : big ? 19 : 15}px ${fonts}`; g.textAlign = 'center';
     g.globalAlpha = clamp(now.view * 2 - 1); for (const n of [1, 2, 3, 4]) { const f = n * Fourier.STEP * 20; g.fillText(f.toLocaleString('en-US') + (n === 4 ? ' Hz' : ''), X(f), H - 8); }
-    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const s = Math.floor(data.seconds); for (let i = 0; i <= s; i++) { g.textAlign = i ? 'center' : 'left'; g.fillText(i + (i === s ? ' s' : ''), p + i / data.seconds * (W - 2 * p), H - 8); } }
+    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const all = data.seconds, every = [.5, 1, 2, 5, 10, 15, 30, 60].find(s => all / s <= (small ? 6 : 10)) || 60, from = Math.ceil(data.from / every) * every, name = t => data.from + all >= 60 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : t + ' s'; for (let t = from; t <= data.from + all; t += every) { const x = p + (t - data.from) / all * (W - 2 * p); g.textAlign = x < 20 ? 'left' : x > W - 24 ? 'right' : 'center'; g.fillText(name(t), x, H - 8); } }
     g.globalAlpha = 1;
     for (let i = 0; i < N; i++) {
       const x = p + i * slot + (slot - w) / 2, v = ease(clamp(now.view * 1.7 - .7 * i / N));

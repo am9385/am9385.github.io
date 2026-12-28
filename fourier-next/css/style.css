@@ -85,6 +85,8 @@ body[data-state=done] #go{--disc:var(--navy)}
 .soft[aria-pressed=true]{background:var(--navy);color:#fff}
 #compare button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #model:empty{display:none}
+#links{display:flex;gap:22px}
+.drop::after{content:"Drop the recording here";position:fixed;inset:14px;z-index:9;display:grid;place-items:center;border:3px dashed var(--navy);border-radius:20px;background:#fffffff0;font-size:clamp(26px,4vw,44px);font-weight:600}
 #count{font-size:42px;font-weight:600}
 
 footer{height:34px;display:flex;align-items:center;padding:0 max(3.2vw,20px);color:#fff;font-size:14px;background:linear-gradient(90deg,var(--red),var(--navy) 70%)}

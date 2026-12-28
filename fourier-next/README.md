@@ -46,6 +46,16 @@ const clean = Fourier.goBack(Y);                       // 3. Go back:   inverse 
 
 You can type these lines in the browser console (F12) after the page opens.
 
+## Recording and files
+
+- Press **Record and clean**, speak as long as you want (up to 5 minutes), then press **Stop**.
+- **Upload a recording** takes sound or video files that the browser can read: MP3, M4A, WAV, voice messages, MP4.
+  You can also drop a file on the page. The file stays on the device.
+- For a longer limit, change `MAX` (seconds) in `js/recorder.js`. A long sound needs more memory and time.
+
+An FFT needs 2^n samples. A short sound gets zeros at the end. A long sound is cut into blocks of about 5 seconds that
+overlap by half, and each block goes through the same three steps (`Fourier.Long` in `js/fourier.js`).
+
 ## How the page finds a whistle
 
 A voice always moves a little, so its energy spreads around each frequency. A whistle from a phone or a machine

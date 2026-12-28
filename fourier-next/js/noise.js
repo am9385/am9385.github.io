@@ -24,5 +24,12 @@ const Noise = (() => {
     }
     return out;
   }
-  return { KINDS, samples };
+  /* the same sound, made to repeat for ever without a click */
+  function loop(kind, rate) {
+    if (kind !== 'music') return samples(kind, 1, rate);
+    const seconds = TUNE.reduce((s, n) => s + parseFloat(n.slice(1)) * BEAT, 0), n = Math.round(seconds * rate), long = samples(kind, seconds + .06, rate), out = long.slice(0, n);
+    const first = samples(kind, .06, rate); for (let i = 0; i < long.length - n; i++) out[i] += long[n + i] - (first[i] || 0);   // the end of the last note goes under the first note
+    return out;
+  }
+  return { KINDS, samples, loop };
 })();

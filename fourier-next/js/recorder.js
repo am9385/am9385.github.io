@@ -17,9 +17,11 @@ const Sound = (() => {
     for (let i = 0; i < n; i++) { a[i] *= i / n; a[a.length - 1 - i] *= i / n; }
     return a;
   }
+  const ready = new WeakMap();                         // sounds that the player already knows
   function source(a) {
-    const b = ctx.createBuffer(1, a.length, ctx.sampleRate), s = ctx.createBufferSource();
-    b.copyToChannel(Float32Array.from(a), 0); s.buffer = b;
+    const s = ctx.createBufferSource(); let b = ready.get(a);
+    if (!b) { b = ctx.createBuffer(1, a.length, ctx.sampleRate); b.copyToChannel(a instanceof Float32Array ? a : Float32Array.from(a), 0); ready.set(a, b); }
+    s.buffer = b;
     return s;
   }
 
@@ -27,8 +29,8 @@ const Sound = (() => {
   const loud = v => (v / 100) ** 1.5;
   function startNoise(kind, seconds, volume, ended) {
     stopNoise();
-    const s = source(Noise.samples(kind, seconds, ctx.sampleRate)), g = ctx.createGain();
-    g.gain.value = loud(volume); s.connect(g).connect(ctx.destination); s.start();
+    const s = source(Noise.loop(kind, ctx.sampleRate)), g = ctx.createGain(); s.loop = true;
+    g.gain.value = loud(volume); s.connect(g).connect(ctx.destination); s.start(); if (seconds) s.stop(ctx.currentTime + seconds);
     const me = noise = { s, g };
     s.onended = () => { if (noise === me) { noise = null; ended?.(); } };
   }
@@ -55,28 +57,37 @@ const Sound = (() => {
     return () => { node.onaudioprocess = null; src.disconnect(); node.disconnect(); };
   }
 
-  /* Record while the noise plays. onProgress(samples so far, done part 0..1, seconds left); done < 0 means "get ready". */
+  /* Record while the noise plays, until finish() or MAX seconds. onProgress(samples, how many, seconds); fewer than 0 means "get ready". */
+  const MAX = 300; let finish = null;
   async function record({ kind, volume, onOpen, onProgress }) {
     await open('play-and-record');
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     } catch (e) { session('playback'); throw e; }
-    const n = size(), rate = ctx.sampleRate, data = new Float32Array(n);
-    let got = -Math.round(.9 * rate), finish;
+    const rate = ctx.sampleRate, most = MAX * rate; let data = new Float32Array(rate * 20), got = -Math.round(.7 * rate);
     const end = new Promise(r => finish = r), src = ctx.createMediaStreamSource(stream);
     onOpen?.();
-    if (kind !== 'none') startNoise(kind, n / rate + 3, volume);
+    if (kind !== 'none') startNoise(kind, 0, volume);
     const stop = await tap(src, chunk => {
-      for (let i = 0; i < chunk.length; i++, got++) if (got >= 0 && got < n) data[got] = chunk[i];
-      onProgress(data, got / n, Math.ceil((n - got) / rate));
-      if (got >= n) finish();
+      if (got + chunk.length > data.length) { const more = new Float32Array(Math.min(most, data.length * 2) + 8192); more.set(data); data = more; }
+      for (let i = 0; i < chunk.length; i++, got++) if (got >= 0) data[got] = chunk[i];
+      onProgress(data, got, got / rate);
+      if (got >= most) finish();
     });
     stream.getAudioTracks()[0].onended = finish;
-    await end;
+    await end; finish = null;
     stop(); stream.getTracks().forEach(t => t.stop()); stopNoise(); session('playback');
     if (ctx.state !== 'running') await ctx.resume();
-    return fade(data);
+    // the last moment holds the tap on the Stop button
+    return fade(data.slice(0, Math.max(0, Math.min(got, most) - Math.round(.12 * rate))));
+  }
+
+  /* a sound or video file -> one channel, at most MAX seconds */
+  async function read(bytes) {
+    const b = await new Promise((ok, no) => { const p = ctx.decodeAudioData(bytes, ok, no); p?.catch?.(no); }), n = Math.min(b.length, MAX * ctx.sampleRate), out = new Float32Array(n);
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / b.numberOfChannels; }
+    return { sound: out, seconds: b.duration };
   }
 
   /* player for the before and after sounds */
@@ -93,7 +104,7 @@ const Sound = (() => {
   async function resample(a, from, to) {
     if (from === to) return Float32Array.from(a);
     const o = new OfflineAudioContext(1, Math.ceil(a.length * to / from), to), b = o.createBuffer(1, a.length, from), s = o.createBufferSource();
-    b.copyToChannel(Float32Array.from(a), 0); s.buffer = b; s.connect(o.destination); s.start();
+    b.copyToChannel(a instanceof Float32Array ? a : Float32Array.from(a), 0); s.buffer = b; s.connect(o.destination); s.start();
     return (await o.startRendering()).getChannelData(0);
   }
 
@@ -105,5 +116,5 @@ const Sound = (() => {
     return new Blob([v], { type: 'audio/wav' });
   }
 
-  return { open, size, fade, record, play, stop, position, startNoise, stopNoise, setVolume, resample, wav, noiseOn: () => !!noise, get rate() { return ctx.sampleRate; }, decode: b => ctx.decodeAudioData(b) };
+  return { open, size, fade, record, read, MAX, finish: () => finish?.(), play, stop, position, startNoise, stopNoise, setVolume, resample, wav, noiseOn: () => !!noise, get rate() { return ctx.sampleRate; }, decode: b => ctx.decodeAudioData(b) };
 })();

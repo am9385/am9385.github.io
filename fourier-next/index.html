@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="assets/aiu-logo.png">
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body data-state="idle">
 
@@ -52,14 +52,14 @@
 
   <div id="middle">
   <button id="go"><span id="disc"><svg id="icon" viewBox="0 0 24 24" aria-hidden="true"></svg><svg id="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.1"/></svg></span><span id="label">Record</span></button>
-  <button id="slow" class="plain">Show me each step</button>
+  <div id="links"><button id="slow" class="plain">Show me each step</button><button id="sample" class="plain">Use a sample voice</button></div>
   </div>
 
   <div id="right">
     <div id="options">
       <label class="switch" for="deep"><input id="deep" type="checkbox" role="switch" checked><span></span>Remove outside sounds too</label>
       <p id="model"></p>
-      <button id="sample" class="plain">Use a sample voice</button>
+      <button id="upload" class="soft">Upload a recording</button><input id="file" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" hidden>
     </div>
     <div id="after" hidden>
       <button id="save" class="soft">Save sound</button>
@@ -72,12 +72,12 @@
 
 <footer>MAT312<span>&nbsp;Differential Equations</span>, a live test of the Fourier Transform</footer>
 
-<script src="js/fourier.js?v=1"></script>
-<script src="js/noise.js?v=1"></script>
-<script src="js/recorder.js?v=1"></script>
-<script src="js/voice-model.js?v=1"></script>
-<script src="js/loudness.js?v=1"></script>
-<script src="js/stage.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/fourier.js?v=2"></script>
+<script src="js/noise.js?v=2"></script>
+<script src="js/recorder.js?v=2"></script>
+<script src="js/voice-model.js?v=2"></script>
+<script src="js/loudness.js?v=2"></script>
+<script src="js/stage.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>
