@@ -140,7 +140,7 @@ footer{height:34px;display:flex;align-items:center;padding:0 max(3.2vw,20px);col
 @media(max-width:350px){#links{gap:14px;font-size:15px;white-space:nowrap}#facts{font-size:13px}#setup .seg button{font-size:15px}}
 /* a phone on its side: the picture on one side, the buttons on the other */
 @media(max-height:500px) and (orientation:landscape) and (max-width:1000px){
-  body{display:grid;grid-template:auto 1fr auto/minmax(0,1fr) 312px;min-height:100dvh}
+  body{display:grid;grid-template:auto 1fr auto/minmax(0,1fr) 330px;min-height:100dvh}
   header{grid-column:1/-1;grid-template-columns:auto 1fr auto;padding:8px max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}header img{height:32px}
   #rail{grid-column:auto;grid-row:auto;width:auto;justify-self:center}#rail li{flex:none;width:104px}
   main{padding:6px 0 4px max(20px,env(safe-area-inset-left))}#say{min-height:58px}h1{font-size:23px}#sub{font-size:15px;margin-top:3px}

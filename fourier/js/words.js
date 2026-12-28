@@ -21,7 +21,7 @@ const Words = s => {
       },
       sub: {
         idle: () => problem[s.problem] || (s.kind === 'none' ? 'Speak as long as you want, then press Stop.' : `The ${noise()} plays while you speak. Press Stop when you finish. Do not use headphones.`),
-        ask: () => s.file || 'Your voice stays on this device.', rec: () => s.ending ? 'The recording stops at 5 minutes.' : 'Press Stop when you finish.',
+        ask: () => s.file || (s.late ? 'Press Allow at the top of the browser, and keep this page open in front.' : 'Your voice stays on this device.'), rec: () => s.ending ? 'The recording stops at 5 minutes.' : 'Press Stop when you finish.',
         mixed: () => s.long ? `This recording is ${clock(s.long)} long. The page cleans the first 5 minutes.` : 'In time, every bar holds both sounds. There is no place to cut.',
         seen: () => !s.heard ? 'Turn the volume up and record again, or let the computer add it.' : none() && s.kind === 'none' && !s.editing ? 'A small neural network decides how much of each bar is your voice.' : 'Tap any bar to mark it in red, or to bring it back.',
         work: () => s.loading ? 'Loading the voice model. This happens only once.' : s.left > 4 ? `About ${s.left > 90 ? `${Math.round(s.left / 60)} minutes` : `${Math.ceil(s.left / 5) * 5} seconds`} left.` : 'Looking at windows of 20 milliseconds.',
@@ -59,7 +59,7 @@ const Words = s => {
       },
       sub: {
         idle: () => problem[s.problem] || (s.kind === 'none' ? 'تكلم كما تريد، ثم اضغط إيقاف.' : `نشغّل ${noise()} وأنت تتكلم. اضغط إيقاف عندما تنتهي. لا تستخدم سماعات الأذن.`),
-        ask: () => s.file || 'صوتك يبقى على هذا الجهاز.', rec: () => s.ending ? 'يتوقف التسجيل عند 5 دقائق.' : 'اضغط إيقاف عندما تنتهي.',
+        ask: () => s.file || (s.late ? 'اضغط سماح أعلى المتصفح، وأبقِ هذه الصفحة مفتوحة أمامك.' : 'صوتك يبقى على هذا الجهاز.'), rec: () => s.ending ? 'يتوقف التسجيل عند 5 دقائق.' : 'اضغط إيقاف عندما تنتهي.',
         mixed: () => s.long ? `مدة التسجيل ${clock(s.long)}. ننظف أول 5 دقائق.` : 'مع الزمن، كل عمود فيه الصوتان معًا، فلا يوجد مكان نقصه.',
         seen: () => !s.heard ? 'ارفع الصوت وسجّل مرة أخرى، أو دع الكمبيوتر يضيفها.' : none() && s.kind === 'none' && !s.editing ? 'شبكة عصبية صغيرة تحدد كم في كل عمود من صوتك.' : 'اضغط على أي عمود لتحدده بالأحمر أو لترجعه.',
         work: () => s.loading ? 'نحمّل نموذج الصوت. هذا يحدث مرة واحدة.' : s.left > 4 ? `باقٍ حوالي ${s.left > 90 ? mins(Math.round(s.left / 60)) : secs(Math.ceil(s.left / 5) * 5)}.` : 'ننظر في نوافذ مدتها 20 ملي ثانية.',

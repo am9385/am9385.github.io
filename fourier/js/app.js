@@ -21,7 +21,7 @@
 
   /* ---------- words: words.js has every sentence in two languages; this is what it may ask about ---------- */
   const say = {
-    get state() { return state; }, get kind() { return now(); }, get file() { return file; }, get problem() { return problem || (sealed ? 'window' : ''); }, get sealed() { return sealed; }, get cuts() { return cuts; }, get own() { return cuts.some(c => c.own); }, get mine() { return mine; }, get heard() { return heard; }, get editing() { return editing; },
+    get state() { return state; }, get kind() { return now(); }, get file() { return file; }, get problem() { return problem || (sealed ? 'window' : ''); }, get sealed() { return sealed; }, get late() { return late; }, get cuts() { return cuts; }, get own() { return cuts.some(c => c.own); }, get mine() { return mine; }, get heard() { return heard; }, get editing() { return editing; },
     get outside() { return outside(); }, get cleanNote() { return cleanNote; }, get long() { return long; }, get X() { return X; }, get samples() { return before.length; }, get seconds() { return before.length / Sound.rate; }, get removed() { return removed; }, get quieter() { return quieter; }, get far() { return far; }, get took() { return took; },
     get filled() { return weak && outside() && !cleanNote; }, get over() { return over; }, get left() { return left(); }, get loading() { return !VoiceModel.ready && outside() && !failed; }, get percent() { return Math.round((state === 'work' && !this.loading ? job.progress : VoiceModel.progress) * 100); }, get modelFailed() { return failed; },
     get playing() { return Sound.position() !== null; }, get noiseOn() { return Sound.noiseOn(); }, get listening() { return listening; }, get looking() { return looking; }, get clock() { return clock; }, get ending() { return clock > Sound.MAX - 30; }, get cutting() { return cutting; }, get hearing() { return hearing; }, get squeal() { return squeal; },
@@ -41,6 +41,8 @@
 
   /* switch the main button off or on, and give it the keyboard focus back */
   let hadFocus = false;
+  let late = false;                                    // the microphone does not answer: say what to do and show the way back
+  function patience(me) { setTimeout(() => { if (me === run && state === 'ask') { late = true; show(); } }, 5000); }
   let held = false;                                    // a step holds the button until its picture is ready, even if the language changes
   function lock(off, step = true) { const b = $('go'); if (step) held = off; off ||= (auto && !['idle', 'rec', 'done'].includes(state)) || (state === 'seen' && !cuts.length && !outside()) || (state === 'live' && !cuts.length); if (off && document.activeElement === b) hadFocus = true; b.disabled = off; if (!off && hadFocus) { hadFocus = false; b.focus({ preventScroll: true }); } }
   function ring(part) { $('ring').firstElementChild.style.strokeDashoffset = 302 * (1 - part); }
@@ -57,7 +59,7 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
     }
     text('label', T.label[state]()); const name = icon(); if (name && $('icon').dataset.name !== name) { $('icon').dataset.name = name; $('icon').innerHTML = ICON[name]; }
     if (next !== undefined) held = false; lock(busy || held, false); $('go').classList.toggle('busy', state === 'work' || (state === 'done' && Sound.position() !== null));
-    $('restart').hidden = ['idle', 'ask', 'rec', 'done'].includes(state);
+    $('restart').hidden = ['idle', 'rec', 'done'].includes(state) || (state === 'ask' && !late);
     $('compare').hidden = $('after').hidden = state !== 'done'; $('slow').hidden = $('upload').hidden = state !== 'idle'; $('live').hidden = state !== 'idle' || !Live.possible; $('listen').hidden = !(state === 'live' || (state === 'seen' && !auto && heard)); $('listen').setAttribute('aria-pressed', state === 'live' ? hearing : listening); text('listen', T.listen()); text('restart', T.restart()); $('setup').hidden = state !== 'idle';
     $('options').hidden = state !== 'idle'; $('sample').hidden = !(state === 'idle' || (state === 'seen' && !heard)); text('sample', T.sample());
     document.querySelector('.switch').hidden = $('model').hidden = state !== 'idle';
@@ -80,14 +82,14 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
 
   /* ---------- the steps ---------- */
   function reset() {
-    run++; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
+    run++; late = false; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
     Object.assign(D, { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], play: null, idle: true, from: 0 });
     Stage.set({ view: 0, split: 0, fall: 0, swap: 0, tint: 0 }); show('idle'); Stage.idle();
   }
 
   const refused = e => { console.warn(e); return e?.name === 'NotFoundError' ? 'nomic' : (sealed ||= framed || (!!window.OFFLINE && location.protocol !== 'file:')) ? 'window' : 'blocked'; };
   async function record(alone = true) {
-    reset(); problem = ''; auto = alone; const me = run; show('ask');
+    reset(); problem = ''; auto = alone; const me = run; show('ask'); patience(me);
     try {
       before = await Sound.record({
         kind, volume: $('volume').value,
@@ -228,7 +230,7 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
 
   /* ---------- live: the bars move while you speak ---------- */
   async function live() {
-    reset(); problem = ''; const me = run, count = new Map(), dropped = []; let calm = null, top = 0; show('ask');
+    reset(); problem = ''; const me = run, count = new Map(), dropped = []; let calm = null, top = 0; show('ask'); patience(me);
     const send = () => { Live.setBands(cutting ? bands() : []); if (X) paint2(X); };
     const paint2 = Y => {                              // one picture. The short window makes every tone a little wider
       X = Y; const wide = cuts.map(c => [c.lo - 16, c.hi + 16]), raw = Fourier.bars(Y, wide); top = Math.max(raw.scale, top * .985, .4); const b = Fourier.bars(Y, wide, top), all = b.all.map((v, i) => Math.min(1, Math.max(v, calm ? calm[i] * .82 : 0))); calm = all;
