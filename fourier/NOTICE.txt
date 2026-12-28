@@ -1,3 +1,0 @@
-voice.onnx: dpdfnet2_48khz_hr from DPDFNet by Ceva Inc. (https://github.com/ceva-ip/DPDFNet), Apache License 2.0.
-Changed: weights stored as 16-bit floats.
-ort.min.js, ort-wasm-simd.wasm: ONNX Runtime Web 1.17.3, Copyright (c) Microsoft Corporation, MIT License.
