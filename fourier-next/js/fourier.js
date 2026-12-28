@@ -11,6 +11,8 @@ const Fourier = (() => {
   let step = 25;                                       // Hz in one bar
 
   /* Radix 2 FFT, in place. re and im are the real and imaginary parts; the length is a power of 2. */
+  const tables = {};
+  function table(size, sign) { return tables[size * sign] ??= [Math.cos, Math.sin].map(f => Float64Array.from({ length: size >> 1 }, (_, k) => f(sign * 2 * Math.PI * k / size))); }
   function fft(re, im, inverse = false) {
     const n = re.length;
     // put the samples in bit-reversed order: this is the "split into even and odd" step, done at once
@@ -22,9 +24,7 @@ const Fourier = (() => {
     }
     // join the halves: 2, 4, 8, ... samples
     for (let size = 2; size <= n; size <<= 1) {
-      const half = size >> 1, angle = (inverse ? 2 : -2) * Math.PI / size;
-      const cos = new Float64Array(half), sin = new Float64Array(half);
-      for (let k = 0; k < half; k++) { cos[k] = Math.cos(angle * k); sin[k] = Math.sin(angle * k); }
+      const half = size >> 1, [cos, sin] = table(size, inverse ? 1 : -1);
       for (let i = 0; i < n; i += size) for (let k = 0; k < half; k++) {
         const p = i + k, q = p + half;
         const r = re[q] * cos[k] - im[q] * sin[k], m = re[q] * sin[k] + im[q] * cos[k];
@@ -106,34 +106,13 @@ const Fourier = (() => {
   /* make the bars wide enough to show this frequency */
   function fit(highest) { step = [25, 50, 85].find(s => LOW + s * (COUNT - 2) >= highest) || 85; }
 
-  /* ---------- a sound of any length ----------
+  /* ---------- delete frequencies in a sound of any length ----------
      An FFT needs 2^n samples. A short sound gets zeros at the end. A long sound is cut into blocks that
      overlap by half; every block fades in and out, and two neighbours always add up to 1. */
   const Long = (() => {
     const rest = () => new Promise(r => setTimeout(r));                                    // let the page breathe
     const size = rate => rate > 50000 ? 2 ** 19 : 2 ** 18, single = (n, rate) => n <= 2 * size(rate);
     const pad = sound => { let n = 2 ** 16; while (n < sound.length) n *= 2; const a = new Float64Array(n); a.set(sound); return a; };
-
-    async function spectrum(sound, rate, alive = () => true, each) {
-      const B = size(rate);
-      if (single(sound.length, rate)) { const X = transform(pad(sound), rate); each?.(X, sound); return X; }
-      const blocks = Math.floor(sound.length / B), every = Math.max(1, Math.ceil(blocks / 32)), sum = new Float64Array(B / 2); let n = 0;
-      for (let b = 0; b < blocks; b += every) {
-        const part = sound.subarray(b * B, (b + 1) * B), X = transform(part, rate), P = power(X);
-        for (let k = 0; k < sum.length; k++) sum[k] += P[k];
-        each?.(X, part); n++; await rest(); if (!alive()) return null;
-      }
-      return { power: sum.map(v => v / n), hz: rate / B, blocks: n };
-    }
-
-    /* the spectrum of the whole sound, and the whistles that are in it */
-    async function look(sound, rate, hints, alive) {
-      const all = [];
-      const X = await spectrum(sound, rate, alive, (Y, part) => { for (const t of findTones(Y, part, rate, hints)) { const old = all.find(o => Math.abs(o.f - t.f) < 8); if (old) { old.times++; old.width = Math.max(old.width, t.width); } else all.push({ ...t, times: 1 }); } });
-      if (!X) return null;
-      const least = Math.max(1, Math.round((X.blocks || 1) * .06));                         // in a long sound, once is not enough
-      return { X, tones: all.filter(t => t.times >= least).sort((a, b) => b.times - a.times).slice(0, 8).sort((a, b) => a.f - b.f) };
-    }
 
     /* X(f) = 0 inside the bands, and back to sound */
     async function clean(sound, rate, bands, alive = () => true) {
@@ -150,8 +129,8 @@ const Fourier = (() => {
       }
       return { sound: out, removed };
     }
-    return { spectrum, look, clean };
+    return { pad, clean };
   })();
 
-  return { Long, fft, transform, findTones, removeBands, removeTones, goBack, bars, fit, LOW, COUNT, get STEP() { return step; } };
+  return { Long, pad: Long.pad, power, fft, transform, findTones, removeBands, removeTones, goBack, bars, fit, LOW, COUNT, get STEP() { return step; } };
 })();

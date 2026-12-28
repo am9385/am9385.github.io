@@ -28,11 +28,14 @@ The microphone works only on `localhost` or on an `https` address.
 | `js/fourier.js` | The mathematics: FFT, removing frequencies, inverse FFT |
 | `js/noise.js` | The whistle and the five notes |
 | `js/recorder.js` | Microphone, speaker, player, saving a WAV file |
-| `js/voice-model.js` | Removes outside music and noise with a small neural network |
-| `js/loudness.js` | Makes the Before and After sounds loud and clear |
+| `js/voice-model.js` | Splits the work between the processor cores and joins the parts again |
+| `js/worker.js` | One helper on one core |
+| `engine/engine.c`, `engine/voice.wasm` | Our own small C program that runs the neural networks. `sh engine/build.sh` builds it again (needs clang and lld) |
+| `js/loudness.js` | Measures how loud a sound is |
 | `js/stage.js` | Draws the bars and moves them between time and frequency |
 | `js/app.js` | The steps, the words and the buttons |
-| `models/voice.onnx`, `vendor/` | The neural network and the library that runs it |
+| `models/` | The numbers of the two neural networks |
+| `vendor/` | Reads voice messages on older iPhones |
 | `tools/make_offline.py` | Packs everything into one file that works without internet |
 
 ## The three steps in the code
@@ -63,6 +66,18 @@ stays on one frequency. `findTones` looks for a very sharp peak that also keeps 
 whole recording. In a test with 44 computer voices, it found 212 of 220 random whistles and made no mistake on the voices.
 It does not find a whistle made with the mouth, because that one moves too. The neural network can remove it instead.
 
+## Speed
+
+The first version gave the neural network 10 ms at a time on one core: 5 minutes of sound took 190 seconds.
+Now `engine.c` takes many frames together, and every core cleans its own part of the sound. On a computer with only 2 cores,
+the same 5 minutes take 29 seconds. More cores are faster. The answer is the same (difference below -130 dB).
+
+## Weak recordings
+
+A phone call has no sound above 3.5 kHz and a voice message has none above 8 kHz. A very small network (59 KB) looks at the
+bands that exist and guesses how loud the missing bands should be. This is a guess that sounds natural, not the original sound.
+The page also balances low, middle and high tones.
+
 ## What the number means
 
 "The noise is 27 dB quieter" compares the quietest moments (the pauses between the words) before and after.
@@ -72,7 +87,7 @@ It does not measure the noise that is left while the person speaks.
 
 - Another whistle: change `1000` in the `whistle` line of `samples()` in `js/noise.js`. The page finds the new frequency by itself.
 - Another melody: change `NOTES` and `TUNE` in `js/noise.js`.
-- Louder or softer sound: change `TARGET` in `js/loudness.js`.
+- Louder or softer sound: change `LOUD` in `js/voice-model.js`.
 - Colours: the first lines of `css/style.css` and of `js/stage.js`.
 
 ## Put it online
@@ -81,6 +96,7 @@ Copy the folder into a GitHub repository that has Pages on, then push. This vers
 
 ## Credits
 
-- `models/voice.onnx`: `dpdfnet2_48khz_hr` from [DPDFNet](https://github.com/ceva-ip/DPDFNet) by Ceva, Apache License 2.0. Changed: the weights are stored as 16-bit numbers.
-- `vendor/`: ONNX Runtime Web 1.17.3, Microsoft, MIT License.
+- `models/voice.bin`: the weights of `dpdfnet2_48khz_hr` from [DPDFNet](https://github.com/ceva-ip/DPDFNet) by Ceva, Apache License 2.0. Changed: stored as 16-bit numbers, and it runs in our own program (`engine/engine.c`).
+- `models/bands.bin`: trained for this project on computer voices.
+- `vendor/ogg-opus-decoder.min.js`: [wasm-audio-decoders](https://github.com/eshaz/wasm-audio-decoders), MIT License.
 - Font: Outfit, SIL Open Font License 1.1.

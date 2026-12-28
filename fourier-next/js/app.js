@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id), body = document.body, D = Stage.data;
   const SITE = 'https://am9385.github.io/fourier-next/', framed = self !== top;
   let state = 'idle', kind = 'whistle', deep = true, side = 'after', run = 0;
+  let weak = 0, began = 0, took = 0;                  // weak = first empty band, in 500 Hz
   let file = '', note = '', score = '', mine = false;   // mine = the page made this noise itself; file = name of the uploaded recording
   let auto = false, cuts = [], tonesFound = [], editing = 0, listening = false, quieter = 0;            // cuts = the red bars: { f, lo, hi, own }
   let before = null, after = null, X = null, job = null, removed = 0, heard = true, far = false, problem = '', cleanNote = '', at = 0, ticking = false;
@@ -30,7 +31,7 @@
     mixed: () => note || 'In time, every bar holds both sounds. There is no place to cut.',
     seen: () => !heard ? 'Turn the volume up and record again, or let the computer add it.' : !cuts.length && now() === 'none' && !editing ? 'A small neural network decides how much of each bar is your voice.' : 'Tap any bar to mark it in red, or to bring it back.',
     work: () => !VoiceModel.ready && outside() && !failed ? 'Loading the voice model. This happens only once.' : left(),
-    cut: () => cleanNote || 'Add these waves together again to get a sound.', done: () => far ? file ? 'The voice in this recording is very quiet.' : 'Your voice was very quiet. Come closer to the microphone and record again.' : quieter >= 3 ? 'Measured between the words. Hold Before to compare.' : 'Hold Before to compare it with the clean sound.',
+    cut: () => cleanNote || 'Add these waves together again to get a sound.', done: () => far ? file ? 'The voice in this recording is very quiet.' : 'Your voice was very quiet. Come closer to the microphone and record again.' : `${before.length > 20 * Sound.rate ? `${clock(before.length / Sound.rate)} of sound, cleaned in ${Math.max(1, Math.round(took))} seconds. ` : ''}${weak && outside() && !cleanNote ? 'The page also filled in the missing high tones. ' : ''}Hold Before to compare.`,
   };
   const E = s => `e<sup>${s}j2πft</sup>`;
   const FORMULA = { mixed: 'x(t)', seen: `X(f) = ∫ x(t) ${E('−')} dt`, work: `X(f) = ∫ x(t) ${E('−')} dt`, cut: () => !cuts.length ? 'X(f) × voice part, from 0 to 1' : `X(f) = 0 at ${cuts.length === 1 ? hertz(cuts[0].f) : cuts.length + ' frequencies'}`, done: `x(t) = ∫ X(f) ${E('')} df` };
@@ -100,12 +101,12 @@
       before = await Sound.record({
         kind, volume: $('volume').value,
         onOpen() { D.idle = false; D.wave = new Array(Fourier.COUNT).fill(0); D.filled = 0; D.from = 0; D.seconds = 6; show('rec'); lock(true); text('title', 'Get ready'); text('label', 'Get ready'); },
-        onProgress: (() => { let last = 0; return (data, got, seconds) => {
+        onProgress: (() => { let last = 0; return (data, got, seconds, rate) => {
           const t = performance.now(); if (t - last < 40 || got < 0 || me !== run) return;
           if (!last) { text('title', 'Speak now'); lock(false); } last = t;
           text('label', `Stop, ${clock(seconds)}`); if (seconds > Sound.MAX - 30) text('sub', `The recording stops at ${Sound.MAX / 60} minutes.`);
           // the picture shows the last 6 seconds
-          const long = 6 * Sound.rate, from = Math.max(0, got - long), p = Stage.peaks(data.subarray(from, from + long)); D.from = from / Sound.rate; D.filled = Math.min(1, got / long); D.wave = Stage.level(p, Math.max(.05, ...p)); Stage.draw();
+          const long = 6 * rate, from = Math.max(0, got - long), p = Stage.peaks(data.subarray(from, from + long)); D.from = from / rate; D.filled = Math.min(1, got / long); D.wave = Stage.level(p, Math.max(.05, ...p)); Stage.draw();
         }; })(),
       });
     } catch (e) {
@@ -132,7 +133,7 @@
     const packed = window.OFFLINE?.['assets/sample-voice.mp3'];
     let bytes; try { bytes = packed ? Uint8Array.from(atob(packed), c => c.charCodeAt(0)).buffer : await (await fetch('assets/sample-voice.mp3')).arrayBuffer(); }
     catch { problem = 'The sample voice needs a local server. See README.md.'; show('idle'); return; }
-    const voice = (await Sound.decode(bytes)).getChannelData(0); before = new Float32Array(Sound.size()); before.set(voice.subarray(0, before.length)); addNoise();
+    before = (await Sound.read(bytes)).sound; addNoise();
   }
   function addNoise() {                                // mix by computer: the noise gets the same power as the voice
     const any = 2 * Math.PI * (600 + 1700 * Math.random()) / Sound.rate;   // Real noise: a whistle that the page does not know
@@ -146,10 +147,9 @@
     Stage.set({ view: 0, split: 0, fall: 0, swap: 0, tint: 0 }); show('mixed'); ring(0);
     (async () => {                                     // work ahead while the person looks at the wave
       await new Promise(r => setTimeout(r, 60)); if (me !== run) return;
-      const seen = await Fourier.Long.look(before, Sound.rate, tones, () => me === run); if (!seen) return; X = seen.X;
-      loud.before = await Loudness.strong(before, Sound.rate); if (me !== run) return;
+      const strong = VoiceModel.loud(before), seen = await VoiceModel.look(before, tones, () => me === run); if (!seen) return; X = seen.X; weak = VoiceModel.missing(X);
       cuts = seen.tones.map(t => ({ f: t.f, lo: t.f - t.width, hi: t.f + t.width })); tonesFound = cuts; Fourier.fit(Math.max(0, ...cuts.map(c => c.f)));
-      heard = !tones.length || cuts.length > 0; mine = tones.length > 0 && cuts.every(c => tones.some(t => Math.abs(t - c.f) < 6)); prepare(); ready();
+      began = performance.now(); heard = !tones.length || cuts.length > 0; mine = tones.length > 0 && cuts.every(c => tones.some(t => Math.abs(t - c.f) < 6)); prepare(); ready(); loud.before = await strong;
     })();
     found = new Promise(r => ready = r);
     if (auto) walk(me);
@@ -158,7 +158,7 @@
   const wait = ms => new Promise(r => setTimeout(r, ms)), bands = () => cuts.map(c => [c.lo, c.hi]);
 
   async function walk(me) {                            // Record and clean: the same steps, without presses
-    for (const [step, pause] of [[transform, 1100], [remove, 1300], [goBack, 900]]) {
+    for (const [step, pause] of [[transform, 700], [remove, 900], [goBack, 500]]) {
       await wait(pause); if (me !== run) return;
       await step(); if (me !== run) return;
       if (step === transform && !heard) { auto = false; show(); return; }
@@ -171,10 +171,13 @@
     const me = run, mine = job = { progress: 0 }, alive = () => me === run && mine === job;
     mine.promise = (async () => {
       await wait(editing ? 350 : 0); if (!alive()) return null;
-      const cut = await Fourier.Long.clean(before, Sound.rate, bands(), alive); if (!cut) return null; mine.removed = cut.removed; mine.start = 0; let sound = cut.sound, note = '';
-      if (outside()) try { sound = await VoiceModel.clean(sound, Sound.rate, alive, q => { mine.start ||= performance.now() - 1; mine.progress = q; }); if (!sound) return null; }
-        catch (e) { console.warn(e); note = 'The outside sounds stayed, because the voice model could not load.'; }
-      Sound.fade(sound); const strong = await Loudness.strong(sound, Sound.rate); return alive() ? { sound, strong, note } : null;
+      mine.start = performance.now(); let note = '', r;
+      const go = voice => VoiceModel.clean(before, bands(), { voice, cut: weak }, alive, q => mine.progress = q);
+      try { r = await go(outside()); } catch (e) { if (!outside()) throw e; console.warn(e); note = 'The outside sounds stayed, because the voice model could not load.'; r = await go(false); }
+      if (!r) return null; Sound.fade(r.sound); mine.removed = r.removed;
+      const Y = (await VoiceModel.look(r.sound, null, alive))?.X; if (!Y) return null;
+      const strong = await VoiceModel.loud(r.sound, VoiceModel.tone(Y)); mine.took = (performance.now() - (editing ? mine.start : began)) / 1000;
+      return alive() ? { sound: r.sound, strong, note, Y } : null;
     })();
   }
 
@@ -210,7 +213,7 @@
   }
   async function hearEdit() {
     const me = run, mine = ++turn; await wait(20);     // let the picture change first
-    const part = excerpt(), sound = await Loudness.strong(Sound.fade((await Fourier.Long.clean(part, Sound.rate, bands())).sound), Sound.rate);
+    const part = excerpt(), sound = await VoiceModel.loud(Sound.fade((await VoiceModel.clean(part, bands(), { voice: false })).sound));
     if (me !== run || mine !== turn || !listening || state !== 'seen') return;
     const from = Sound.position() || 0, again = start => Sound.play(sound, start, () => { if (listening && state === 'seen' && mine === turn) again(0); }); again(from < .98 ? from : 0);
   }
@@ -221,8 +224,7 @@
     const result = await job.promise; clearInterval(timer); if (me !== run || !result) return;
     after = result.sound; loud.after = result.strong; cleanNote = result.note; removed = job.removed; far = Loudness.level(after, Sound.rate) < -62; quieter = Loudness.quiet(before, Sound.rate) - Loudness.quiet(after, Sound.rate);
     const over = a => Loudness.level(a, Sound.rate) - Loudness.quiet(a, Sound.rate), say = d => d > 40 ? 'over 40 dB' : `${Math.max(0, Math.round(d))} dB`; score = `voice above noise: ${say(over(before))} before, ${say(over(after))} after`;
-    const Y = await Fourier.Long.spectrum(after, Sound.rate, () => me === run); if (!Y) return;
-    D.voiceTo = Fourier.bars(Y, [], D.scale).all.map((v, i) => Math.min(v, D.voice[i] + D.noise[i]));
+    took = job.took; D.voiceTo = Fourier.bars(result.Y, [], D.scale).all.map((v, i) => Math.min(v, D.voice[i] + D.noise[i]));
     const p = Stage.peaks(after); waves.after = Stage.level(p, waves.max);
     show('cut'); ring(0); lock(true); if (!cuts.length) await Stage.set({ split: 1 }, 700); if (me !== run) return;
     await Stage.set({ fall: 1 }, 1400); if (me !== run) return;
