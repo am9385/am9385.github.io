@@ -64,7 +64,7 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
     $('compare').hidden = $('after').hidden = state !== 'done'; $('slow').hidden = $('upload').hidden = state !== 'idle'; $('live').hidden = state !== 'idle' || !Live.possible; if (state === 'idle' && gift) $('slow').hidden = $('live').hidden = true; $('listen').hidden = !(state === 'live' || (state === 'seen' && !auto && heard)); $('listen').setAttribute('aria-pressed', state === 'live' ? hearing : listening); text('listen', T.listen()); text('restart', T.restart()); $('setup').hidden = state !== 'idle' || !!gift;
     $('options').hidden = state !== 'idle'; $('sample').hidden = !((state === 'idle' && !gift) || (state === 'seen' && !heard)); text('sample', T.sample());
     document.querySelector('.switch').hidden = $('model').hidden = state !== 'idle';
-    const blocked = state === 'idle' && sealed && !gift; $('gate').hidden = !blocked; $('go').hidden = blocked; if (blocked) $('slow').hidden = $('live').hidden = $('setup').hidden = true; $('save').hidden = framed; $('edit').hidden = !!big; text('save', T.save()); document.querySelector('.switch').style.visibility = gift ? 'hidden' : '';
+    const blocked = state === 'idle' && sealed && !gift; $('gate').hidden = !blocked; $('go').hidden = blocked; if (blocked) $('slow').hidden = $('live').hidden = $('setup').hidden = true; $('save').hidden = framed; $('edit').hidden = !!big; text('save', T.save()); paper(); document.querySelector('.switch').style.visibility = gift ? 'hidden' : '';
     for (const b of document.querySelectorAll('[data-noise]')) b.setAttribute('aria-pressed', b.dataset.noise === kind);
     for (const b of document.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed', b.dataset.side === side);
     $('level').style.visibility = now() === 'none' ? 'hidden' : ''; $('deep').checked = outside(); $('deep').disabled = now() === 'none';
@@ -90,7 +90,7 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
 
   /* ---------- the steps ---------- */
   function reset() {
-    run++; late = false; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; eject(); big = gift = null; awake?.release?.().catch(() => {}); awake = null; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
+    run++; late = false; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; tear(); eject(); source = null; big = gift = null; awake?.release?.().catch(() => {}); awake = null; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
     Object.assign(D, { wave: null, waveTo: null, ghost: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], play: null, idle: true, from: 0 });
     Stage.set({ view: 0, split: 0, fall: 0, swap: 0, tint: 0 }); show('idle'); Stage.idle();
   }
@@ -145,6 +145,7 @@ problem = refused(e);
     let r; try { r = await (about.video ? Long.film(f, about, options) : Long.clean(f, about, options)); } catch (e) { console.warn(e); if (me === run) { reset(); problem = 'badfile'; show('idle'); } return; } finally { clearInterval(timer); setTimeout(() => { if (state !== 'work') Long.stop(); }, 1000); }
     if (!r || me !== run) return; awake?.release?.().catch(() => {}); awake = null;
     const blob = r.film || r.mp3, media = b => { const a = document.createElement('audio'); a.preload = 'auto'; a.src = URL.createObjectURL(b); return a; }; took = (performance.now() - mine.start) / 1000; quieter = r.quieter; over = r.over; far = r.level < -62; at = 0; side = 'after';
+    source = { f, about };
     tape = { before: media(f), after: media(blob), on: null, seconds: about.seconds, blob, name: file.replace(/\.[^.]+$/, '') + ' clean.' + (r.kind || 'mp3') }; D.ghost = null; ring(0); show('done'); Stage.draw();
   }
   async function sample() {
@@ -287,6 +288,43 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   }
   let liveTap = null, liveCut = null;
 
+  /* ---------- the text of the recording: js/scribe.js ---------- */
+  let source = null;                                   // the file, when it is long; a short sound is in the memory (before)
+  const P = { state: 'new', part: 0, left: 0, all: [], known: false, run: 0 }; try { P.known = !!localStorage.getItem('fourier-text'); } catch {}
+  function tear() { P.run++; if (P.state !== 'new') { if (P.state !== 'done') Scribe.stop(); Object.assign(P, { state: 'new', part: 0, left: 0, all: [] }); $('paper-text').textContent = ''; } if ($('paper').open) $('paper').close(); }
+  function paper() {
+    const W = T.paper, on = state === 'done' && Scribe.possible; $('write').hidden = !on; if (!on) return; const has = P.all.length > 0, done = P.state === 'done';
+    for (const [id, value] of [['write', W.open(P)], ['paper-title', W.title], ['paper-lead', W.lead(P)], ['paper-close', W.close], ['paper-go', W.go(P)], ['paper-copy', W.copy], ['paper-save', W.save], ['paper-srt', W.srt], ['paper-hint', W.hint]]) text(id, value); document.querySelector('#paper-words label').textContent = W.own; $('paper-own').placeholder = W.sample;
+    $('paper-go').hidden = done || ['load', 'ready'].includes(P.state); $('paper-copy').hidden = $('paper-save').hidden = !has; $('paper-srt').hidden = !done; $('paper-bar').firstElementChild.style.width = P.part * 100 + '%';
+  }
+  const time = t => t >= 3600 ? `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}` : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  function piece(i, p) {
+    const box = $('paper-text'); let s = box.children[i]; const low = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    if (!s) { s = document.createElement('section'); const b = document.createElement('button'), t = document.createElement('p'); b.textContent = time(p.at); t.contentEditable = 'plaintext-only'; if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true'; t.spellcheck = false; t.oninput = () => { if (!P.all[i]) return; P.all[i].text = t.textContent; P.all[i].edited = true; };
+      b.onclick = () => { at = p.at / (big ? big.seconds : before.length / Sound.rate); play(); }; s.append(b, t); box.append(s); }
+    if (!P.all[i]?.edited) { if (p.raw !== undefined) P.all[i] = p; s.lastChild.textContent = p.text; } if (low) box.scrollTop = box.scrollHeight;
+  }
+  async function listen() {
+    const me = ++P.run, live = () => me === P.run, seconds = big ? big.seconds : before.length / Sound.rate, src = source, wave = before; Object.assign(P, { state: 'load', part: 0, all: [] }); $('paper-text').textContent = ''; paper();
+    let lock_ = null; navigator.wakeLock?.request('screen').then(w => live() ? lock_ = w : w.release()).catch(() => {});
+    try {
+      await Scribe.load(p => { if (live()) { P.part = p; if (p >= 1) { P.state = 'ready'; } paper(); } }); if (!live()) return; try { localStorage.setItem('fourier-text', 1); P.known = true; } catch {}
+      const small = src ? null : await Sound.resample(wave, Sound.rate, 16000), start = performance.now(); Object.assign(P, { state: 'busy', part: 0, left: 0 }); paper();
+      const all = await Scribe.write((a, b) => src ? Long.speech(src.f, src.about, a, b) : small.slice(a * 16000, b * 16000), seconds, { alive: live, onPiece: (i, p) => { if (live()) piece(i, p); }, onLive: piece, onProgress(q) { if (!live()) return; P.part = q; P.left = (performance.now() - start) / 1000 * (1 - q) / q; paper(); } });
+      if (!all || !live()) return; P.state = 'done'; P.part = 1; paper();
+    } catch (e) { console.warn(e); if (live()) { P.state = 'bad'; P.part = 0; Scribe.stop(); paper(); } } finally { lock_?.release().catch(() => {}); if (src && live()) Long.stop(); }
+  }
+  /* words that the person typed: put them into the text that is already there */
+  let later = 0; const own = $('paper-own'); try { own.value = localStorage.getItem('fourier-own') || ''; } catch {} Terms.own(own.value);
+  own.oninput = () => { clearTimeout(later); later = setTimeout(() => { Terms.own(own.value); try { localStorage.setItem('fourier-own', own.value); } catch {} P.all.forEach((p, i) => { if (!p.edited) piece(i, { ...p, text: Terms.fix(p.raw) }); }); }, 300); };
+  const script = () => P.all.map(p => `[${time(p.at)}] ${p.text}`).join('\n\n'), base = () => (file || 'recording').replace(/\.[^.]+$/, '');
+  const hand = (value, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + value], { type: 'text/plain;charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('write').onclick = () => { paper(); $('paper').showModal(); };
+  $('paper-close').onclick = () => $('paper').close(); $('paper').onclick = e => { if (e.target === $('paper')) $('paper').close(); };
+  $('paper-go').onclick = () => { if (P.state === 'busy') { P.run++; Scribe.stop(); P.state = P.all.length ? 'done' : 'new'; paper(); } else listen(); };
+  $('paper-copy').onclick = async () => { const ok = await copy(script()); text('paper-copy', ok ? T.paper.copied : T.paper.copy); setTimeout(paper, 2000); };
+  $('paper-save').onclick = () => hand(script(), base() + '.txt'); $('paper-srt').onclick = () => hand(Scribe.subtitles(P.all), base() + '.srt');
+
   /* ---------- before and after ---------- */
   function tick() { const p = where(); if (p !== null) { at = p; D.play = p; ring(p); if (Stage.now.swap === 0) Stage.draw(); requestAnimationFrame(tick); } else ticking = false; }
   function play() { listening = false; if (at > .9995 || (!tape && at > .985)) at = 0; const ended = () => { at = 0; D.play = null; ring(0); Stage.draw(); show(); }; tape ? roll(at, ended) : Sound.play(loud[side], at, ended); show(); if (!ticking) { ticking = true; tick(); } }
@@ -333,7 +371,7 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   }
   async function copy(link) {
     try { await navigator.clipboard.writeText(link); return true; } catch {}
-    const box = document.createElement('textarea'); box.value = link; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; ($('home').open ? $('home') : body).append(box); box.select(); box.setSelectionRange(0, 99);
+    const box = document.createElement('textarea'); box.value = link; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; ([...document.querySelectorAll('dialog')].find(d => d.open) || body).append(box); box.select(); box.setSelectionRange(0, 99);
     try { return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
   }
   $('copy').onclick = async () => { const link = $('open').href, ok = await copy(link); text('copy', ok ? T.still.copied : link); setTimeout(() => text('copy', T.still.copy), ok ? 2500 : 9000); };

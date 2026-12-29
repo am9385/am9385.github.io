@@ -33,6 +33,8 @@ The microphone works only on `localhost` or on an `https` address.
 | `engine/engine.c`, `engine/voice.wasm` | Our own small C program that runs the neural networks. `sh engine/build.sh` builds it again (needs clang and lld) |
 | `js/loudness.js` | Measures how loud a sound is |
 | `js/live.js` | Live mode: the three steps while you speak |
+| `js/scribe.js`, `js/scribe-worker.js` | Writes the text of a recording |
+| `js/terms.js`, `models/terms.txt` | Puts English terms back that were written in Arabic letters |
 | `js/words.js` | Every sentence in English and Arabic |
 | `sw.js`, `manifest.webmanifest` | The page works without internet and can be installed like an app |
 | `js/stage.js` | Draws the bars and moves them between time and frequency |
@@ -85,6 +87,25 @@ A file longer than 5 minutes, or a video, goes another way (`js/long.js`):
 Measured with a lecture of two hours (M4A): 31 to 43 seconds in Chrome on a laptop with an Intel i7-10750H (6 cores). A phone needs longer.
 The light network is nearly as good as the big one: in a test with ten noisy computer voices its PESQ score was 0.04 lower on average.
 
+## Write the text of a lecture
+Press **Write the text** after the cleaning. The page writes Arabic and English, saves a text file or subtitles (SRT), and you can correct every line.
+- It needs a laptop with WebGPU (Chrome or Edge). The first time it downloads the model, about 400 MB. The sound stays on the computer. The button does not show on phones.
+- `js/scribe.js` cuts the sound at quiet moments into pieces of up to 30 seconds. The text comes from the original sound: in our test, cleaned sound gave more mistakes, also in noise.
+- A lecturer says "sample space" and the model may write it in Arabic letters. `js/terms.js` compares the sounds and puts the English word back.
+- **Special words**: type the terms of your lecture, for example `head, tail, coin`. `wrong = right` changes one word everywhere.
+
+Measured on real lectures from Egyptian universities (word error rate, so a lower number is better):
+
+| Test | Model alone | With the terms |
+| --- | --- | --- |
+| 60 clips from three courses | 34.6% | 29.2% |
+| Only the probability course, a clear recording | - | 17.1% |
+| 15 minutes of the probability course, on the website | - | 18.6% |
+| The same 15 minutes, after typing 17 special words | - | 14.7% |
+
+The special words were chosen by somebody who had seen the text, so this last number is a good case. Read the text again before you study from it.
+15 minutes took 4 minutes on a laptop with Intel graphics (i7-10750H). A lecture of two hours needs about half an hour or more.
+
 ## Share from WhatsApp (Android)
 Install the app first. Then press Share on a voice message and choose Fourier. iPhones do not give this to websites: save the message in Files, then upload it.
 
@@ -128,6 +149,8 @@ Copy the folder into a GitHub repository that has Pages on, then push. This vers
 - `engine/mp3.wasm`: [LAME](https://lame.sourceforge.io) 3.99, LGPL. `sh engine/build.sh /path/to/lame` builds it again.
 - `vendor/media.js`: [Mediabunny](https://mediabunny.dev), MPL 2.0, not changed.
 
+- Text: [Cohere Transcribe 2 Nano](https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX), Apache License 2.0, and [Transformers.js](https://github.com/huggingface/transformers.js), Apache License 2.0. Both are downloaded when you press Start, not stored here.
+- `models/terms.txt`: words counted in [Egyptian Arabic Lectures](https://huggingface.co/datasets/ismaeeelxd/Egyptian-Arabic-Lectures) (MIT License), with sounds from the CMU Pronouncing Dictionary. The tests used other lectures of the same dataset; two limits in `js/terms.js` were chosen with some of these test clips.
 - `models/voice.bin`: the weights of `dpdfnet2_48khz_hr` from [DPDFNet](https://github.com/ceva-ip/DPDFNet) by Ceva, Apache License 2.0. Changed: stored as 16-bit numbers, and it runs in our own program (`engine/engine.c`).
 - `models/bands.bin`: trained for this project on computer voices.
 - `vendor/ogg-opus-decoder.min.js`: [wasm-audio-decoders](https://github.com/eshaz/wasm-audio-decoders), MIT License.

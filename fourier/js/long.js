@@ -18,8 +18,9 @@ const Long = (() => {
     } catch (e) { console.warn('Not readable in parts:', e.message); return null; }
   }
 
-  function start() {
-    return team ??= (async () => {
+  let many = cores;
+  function start(n = cores) {
+    many = n; return team ??= (async () => {
       const [lib, fourier, code, fast, mp3, weights] = await Promise.all([get('vendor/media.js', 'text'), get('js/fourier.js', 'text'), get('js/long-worker.js', 'text'), get('engine/fast.wasm'), get('engine/mp3.wasm'), get('models/fast.bin')]);
       const [f, m] = await Promise.all([WebAssembly.compile(fast), WebAssembly.compile(mp3)]), url = URL.createObjectURL(new Blob([lib, '\n', fourier, '\n', code], { type: 'text/javascript' }));
       const one = () => new Promise((ok, no) => {
@@ -29,7 +30,7 @@ const Long = (() => {
         const ask = (type, data, give = []) => new Promise((ok, no) => { open.set(++n, { ok, no }); w.postMessage({ n, type, data }, give); });
         ask('start', { fast: f, mp3: m, weights }).then(() => ok({ ask, end: () => w.terminate() }), no);
       });
-      return Promise.all(Array.from({ length: cores }, one));
+      return Promise.all(Array.from({ length: many }, one));
     })().catch(e => { team = null; throw e; });
   }
   /* give the memory back when the work is done */
@@ -90,6 +91,12 @@ const Long = (() => {
     if (!r) { await packets.return?.(); await out.cancel().catch(() => {}); return null; }
     await show(Infinity); await out.finalize(); return { ...r, film: disk ? new Blob([await disk.getFile()], { type }) : new Blob([target.buffer], { type }), kind: webm ? 'webm' : 'mp4' };
   }
+  /* any piece of the original sound, for the text */
+  const listener = {};
+  async function speech(file, about, a, b) {
+    const [h] = await start(1), job = { id: listener.file === file ? listener.id : (listener.file = file, listener.id = ++files), file, a, b }; if (!about.able) { listener.read = listener.about === about ? listener.read : (listener.about = about, await reader(about)); Object.assign(job, await listener.read(a - .05, b + .05)); }
+    return (await h.ask('speech', job)).sound;
+  }
   const possible = location.protocol !== 'file:' || !!window.OFFLINE;
-  return { info, clean, film, possible, start, stop, cores, get ready() { return !!team; } };
+  return { info, clean, film, speech, possible, start, stop, cores, get ready() { return !!team; } };
 })();

@@ -26,6 +26,11 @@ async function decode({ id, file }, a, b) {
 }
 
 const jobs = {
+  /* a piece of the original sound for the text: 16,000 samples a second */
+  async speech(j) {
+    const { pcm, rate, from } = j.pcm ? j : await decode(j, j.a - .05, j.b + .05), m = F.mark(), n = Math.floor((j.b - j.a) * 16000), px = F.alloc(pcm.length * 4), x = F.alloc(n * 4), g = gcd(16000, rate), L = 16000 / g, M = rate / g, first = Math.round(j.a * 16000) * M;
+    floats(F, px, pcm.length).set(pcm); F.resample(px, pcm.length, L, M, Math.floor(first / L) - from, first % L, x, n); const sound = floats(F, x, n).slice(); F.release(m); return { sound };
+  },
   async start({ fast, mp3, weights }) {
     F = (await WebAssembly.instantiate(fast, {})).exports; const w = half(weights), p = F.alloc(w.length * 4); floats(F, p, w.length).set(w); F.init(p);
     const none = {}; for (const i of WebAssembly.Module.imports(mp3)) (none[i.module] ??= {})[i.name] = () => 0; E = (await WebAssembly.instantiate(mp3, none)).exports;

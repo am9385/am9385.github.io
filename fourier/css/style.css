@@ -142,6 +142,14 @@ body:not([data-state=idle]) #install{display:none}
   body[data-state=idle] #dock,body[data-state=done] #dock{gap:6px;padding-block:4px 8px}body[data-state=done] .seg.big button{min-height:50px}
   footer{height:auto;padding-block:8px calc(8px + env(safe-area-inset-bottom));justify-content:center;text-align:center;font-size:13px}
 }
+/* the text of the recording */
+#paper{width:min(820px,calc(100vw - 32px));height:min(860px,calc(100dvh - 32px));margin:auto;padding:0;border:0;border-radius:24px;background:#fff;color:var(--navy);box-shadow:0 24px 70px #0f0f6d40;overflow:hidden}#paper[open]{display:flex;flex-direction:column;animation:rise .35s var(--ease)}#paper:not(:has(section)){height:fit-content}#paper:not(:has(section)) #paper-text{display:none}#paper::backdrop{background:#0f0f6d59}
+#paper header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:24px 28px 16px}#paper h2{font-size:26px;line-height:1.2;font-weight:600}#paper-lead{margin-top:5px;color:var(--soft);font-size:16px;text-wrap:pretty}#paper-close{min-height:44px;padding:0 18px;flex:none}
+#paper-bar{height:4px;background:var(--line);flex:none}#paper-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--navy));transition:width .4s}[dir=rtl] #paper-bar i{background:linear-gradient(-90deg,var(--red),var(--navy))}
+#paper-words{padding:14px 28px 12px;border-bottom:1px solid var(--line);flex:none}#paper-words label{display:block;font-weight:600;font-size:16px;margin-bottom:6px}#paper-own{width:100%;min-height:44px;padding:0 14px;border:1px solid #8a8fb5;border-radius:12px;background:#fff;color:var(--navy);font:inherit;font-size:17px}#paper-own::placeholder{color:#6b7096}#paper-hint{margin-top:6px;color:var(--soft);font-size:15px;text-wrap:pretty}
+#paper-text{flex:1;overflow:auto;padding:8px 28px 20px;overscroll-behavior:contain}#paper-text section{display:grid;grid-template-columns:62px 1fr;gap:14px;padding:12px 0}#paper-text section+section{border-top:1px solid var(--line)}
+#paper-text button{align-self:start;min-height:34px;color:var(--red);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums;border-radius:8px}#paper-text button:hover{background:var(--wash)}#paper-text p{font-size:19px;line-height:1.75;outline-offset:6px;unicode-bidi:plaintext;text-align:start}
+#paper-end{display:flex;gap:10px;flex-wrap:wrap;padding:14px 28px 20px;border-top:1px solid var(--line)}#paper-go{background:var(--red);color:#fff}#paper-go:hover{background:#ad1b20}
 @media(max-width:560px){#home{width:100%;max-width:none;margin:auto 0 0;border-radius:24px 24px 0 0;padding:24px 20px calc(18px + env(safe-area-inset-bottom))}#tools{gap:10px}}
 @media(max-height:500px) and (orientation:landscape) and (max-width:760px){#install span{display:none}#install,[dir=rtl] #install{padding:0 11px}}
 /* small phones */
