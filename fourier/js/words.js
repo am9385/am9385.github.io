@@ -37,7 +37,15 @@ const Words = s => {
       model: () => s.modelFailed ? 'Voice model could not load' : `Loading the voice model, ${s.percent}%`,
       bar: () => one() && !s.own ? `${s.kind === 'music' && s.mine ? 'Music' : 'Whistle'}, ${hz(s.cuts[0].f)}` : s.kind === 'music' && s.mine && !s.own && !one() ? 'Music' : one() ? hz(s.cuts[0].f) : `${s.cuts.length} bars`,
       gone: () => `${one() && !s.own ? s.kind === 'music' && s.mine ? 'Music' : 'Whistle' : one() ? hz(s.cuts[0].f) : `${s.cuts.length} bars`} deleted`,
-      still: { s1: 'Record', s2: 'Transform', s3: 'Remove', s4: 'Go back', whistle: 'Whistle', music: 'Music', none: 'Real noise', volume: 'Noise volume', before: 'Before', after: 'After', live: 'Live mode', slow: 'Step by step', deep: 'Remove outside sounds too', upload: 'Upload a recording', save: 'Save sound', edit: 'Edit the bars', again: 'Record again', open: 'Open in the browser', copy: 'Copy the link', copied: 'Link copied', footer: 'MAT312, a live test of the Fourier Transform', install: 'Install the app', drop: 'Drop the recording here' },
+      /* the steps for this phone. Each step: [picture, what to press, a hint] */
+      home: {
+        title: 'Add it to your Home Screen', lead: 'It opens like an app. After the first time, it works without internet.', now: 'Install now', close: 'Done', copy: 'Copy the link', copied: 'Link copied',
+        safari: [['share', 'Press Share', 'No Share button? Press the three dots first.'], ['add', 'Choose Add to Home Screen', 'Scroll down the list if you do not see it.'], ['check', 'Press Add', 'If you see Open as Web App, keep it on.']],
+        iosChrome: [['share', 'Press Share', 'It is next to the address, at the top.'], ['add', 'Choose Add to Home Screen', 'Scroll down the list if you do not see it.'], ['check', 'Press Add', 'If you see Open as Web App, keep it on.']],
+        android: [['dots', 'Open the browser menu', 'The three dots or lines, near the address.'], ['add', 'Choose Add to Home screen', 'Some phones call it Install app.'], ['check', 'Press Install or Add', '']],
+        inside: [['copy', 'Copy the link', 'This window belongs to another app and cannot install.'], ['open', 'Open Safari or Chrome', 'Paste the link there.'], ['add', 'Press Install app again', 'The page then shows the next steps.']],
+      },
+      still: { s1: 'Record', s2: 'Transform', s3: 'Remove', s4: 'Go back', whistle: 'Whistle', music: 'Music', none: 'Real noise', volume: 'Noise volume', before: 'Before', after: 'After', live: 'Live mode', slow: 'Step by step', deep: 'Remove outside sounds too', upload: 'Upload a recording', save: 'Save sound', edit: 'Edit the bars', again: 'Record again', open: 'Open in the browser', copy: 'Copy the link', copied: 'Link copied', footer: 'MAT312, a live test of the Fourier Transform', install: 'Install app', drop: 'Drop the recording here' },
     };
   })();
 
@@ -75,6 +83,13 @@ const Words = s => {
       model: () => s.modelFailed ? 'لم نستطع تحميل نموذج الصوت' : `نحمّل نموذج الصوت، \u2066${s.percent}%\u2069`,
       bar: () => one() && !s.own ? `\u2067${s.kind === 'music' && s.mine ? 'موسيقى' : 'صفارة'}، ${hz(s.cuts[0].f)}\u2069` : s.kind === 'music' && s.mine && !s.own && !one() ? 'موسيقى' : one() ? hz(s.cuts[0].f) : bars(s.cuts.length),
       gone: () => one() ? 'حذفنا العمود' : `حذفنا ${bars(s.cuts.length)}`,
+      home: {
+        title: 'أضفه إلى الشاشة الرئيسية', lead: 'يفتح مثل أي تطبيق، ويعمل دون إنترنت بعد أول مرة.', now: 'ثبّت الآن', close: 'تم', copy: 'انسخ الرابط', copied: 'تم نسخ الرابط',
+        safari: [['share', 'اضغط مشاركة (Share)', 'إن لم تجد الزر، فاضغط النقاط الثلاث أولًا.'], ['add', 'اختر إضافة إلى الشاشة الرئيسية', 'Add to Home Screen، وقد تكون أسفل القائمة.'], ['check', 'اضغط إضافة (Add)', 'إن ظهر Open as Web App فاتركه مفعّلًا.']],
+        iosChrome: [['share', 'اضغط مشاركة (Share)', 'الزر بجانب العنوان في الأعلى.'], ['add', 'اختر إضافة إلى الشاشة الرئيسية', 'Add to Home Screen، وقد تكون أسفل القائمة.'], ['check', 'اضغط إضافة (Add)', 'إن ظهر Open as Web App فاتركه مفعّلًا.']],
+        android: [['dots', 'افتح قائمة المتصفح', 'النقاط أو الخطوط الثلاثة بجانب العنوان.'], ['add', 'اختر إضافة إلى الشاشة الرئيسية', 'اسمها في بعض الهواتف تثبيت التطبيق (Install app).'], ['check', 'اضغط تثبيت أو إضافة', '']],
+        inside: [['copy', 'انسخ الرابط', 'هذه النافذة داخل تطبيق آخر ولا يمكنها التثبيت.'], ['open', 'افتح Safari أو Chrome', 'الصق الرابط هناك.'], ['add', 'اضغط ثبّت التطبيق مرة أخرى', 'ستظهر لك الخطوات التالية.']],
+      },
       still: { s1: 'سجّل', s2: 'حوّل', s3: 'احذف', s4: 'ارجع', whistle: 'صفارة', music: 'موسيقى', none: 'ضوضاء حقيقية', volume: 'مستوى الضوضاء', before: 'قبل', after: 'بعد', live: 'مباشر', slow: 'خطوة بخطوة', deep: 'احذف الأصوات الخارجية أيضًا', upload: 'ارفع تسجيلًا', save: 'احفظ الصوت', edit: 'عدّل الأعمدة', again: 'سجّل مرة أخرى', open: 'افتح في المتصفح', copy: 'انسخ الرابط', copied: 'تم نسخ الرابط', footer: 'MAT312، تجربة حية لتحويل فورييه', install: 'ثبّت التطبيق', drop: 'أفلت التسجيل هنا' },
     };
   })();

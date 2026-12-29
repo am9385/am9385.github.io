@@ -28,7 +28,7 @@
   };
   const book = Words(say); let T = book[lang];
   function speak(next) {                               // change the language of the page
-    lang = next; T = book[lang]; document.documentElement.lang = lang; document.documentElement.dir = T.dir; $('lang').textContent = T.other; $('lang').setAttribute('aria-label', T.otherName); body.dataset.drop = T.still.drop;
+    lang = next; T = book[lang]; document.documentElement.lang = lang; document.documentElement.dir = T.dir; $('lang').textContent = T.other; $('lang').setAttribute('aria-label', T.otherName); $('install').setAttribute('aria-label', T.still.install); body.dataset.drop = T.still.drop;
     for (const e of document.querySelectorAll('[data-t]')) e.textContent = T.still[e.dataset.t]; show(undefined); if (D.voice && cuts.length) { D.label = T.bar(); D.cut = T.gone(); } Stage.draw(); modelText();
   }
   const ICON = {
@@ -287,7 +287,14 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   $('edit').onclick = async () => {                      // from the result back to the bars
     const me = run; Sound.stop(); at = 0; auto = false; editing++; Object.assign(D, { play: null, wave: waves.before, waveTo: null }); Stage.set({ fall: 0, tint: 0, swap: 0, view: 0, split: 1 }); paint(); ring(0); show('seen'); lock(true); await Stage.set({ view: 1 }, 900); if (me === run) lock(false);
   };
-  $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(Sound.wav(loud.after)); a.download = (file ? file.replace(/\.[^.]+$/, '') + ' clean' : 'clean-voice') + '.wav'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('save').onclick = async () => {
+    const sound = Sound.wav(loud.after), name = (file ? file.replace(/\.[^.]+$/, '') + ' clean' : 'clean-voice') + '.wav';
+    if (navigator.standalone === true) {                  // the installed app on an iPhone has no download list: use the Share window (Files, WhatsApp ...)
+      const files = [new File([sound], name, { type: 'audio/wav' })];
+      if (navigator.canShare?.({ files })) try { return await navigator.share({ files }); } catch (e) { if (e.name === 'AbortError') return; console.warn(e); }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(sound); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
   for (const b of document.querySelectorAll('[data-noise]')) b.onclick = () => { kind = b.dataset.noise; problem = ''; keep(); Sound.stopNoise(); show(); loadModel(); };
   /* tap = switch and play. Hold Before = hear the noisy sound only while the finger is down. */
   for (const b of document.querySelectorAll('[data-side]')) {
@@ -298,11 +305,12 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
     b.onclick = e => { if (!e.detail) press(); };          // keyboard
     b.oncontextmenu = e => e.preventDefault();
   }
-  $('copy').onclick = async () => {
-    const link = $('open').href; let ok = true;
-    try { await navigator.clipboard.writeText(link); } catch { const box = document.createElement('textarea'); box.value = link; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; body.append(box); box.select(); box.setSelectionRange(0, 99); try { ok = document.execCommand('copy'); } catch { ok = false; } box.remove(); }
-    text('copy', ok ? T.still.copied : link); setTimeout(() => text('copy', T.still.copy), ok ? 2500 : 9000);
-  };
+  async function copy(link) {
+    try { await navigator.clipboard.writeText(link); return true; } catch {}
+    const box = document.createElement('textarea'); box.value = link; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; ($('home').open ? $('home') : body).append(box); box.select(); box.setSelectionRange(0, 99);
+    try { return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
+  }
+  $('copy').onclick = async () => { const link = $('open').href, ok = await copy(link); text('copy', ok ? T.still.copied : link); setTimeout(() => text('copy', T.still.copy), ok ? 2500 : 9000); };
   $('deep').onchange = () => { deep = $('deep').checked; keep(); show(); loadModel(); };
   $('volume').oninput = () => { Sound.setVolume($('volume').value); keep(); show(undefined, false); };
   $('hear').onclick = async () => { await Sound.open(); if (Sound.noiseOn()) Sound.stopNoise(); else Sound.startNoise(kind, 8, $('volume').value, () => show(undefined, false)); show(undefined, false); };
@@ -321,8 +329,28 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
 
   /* works without internet, and can be installed like an app */
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !framed && !window.OFFLINE) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
-  let offer = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; $('install').hidden = false; }); addEventListener('appinstalled', () => $('install').hidden = true);
-  $('install').onclick = async () => { $('install').hidden = true; offer?.prompt(); };
+  /* Android and laptops: the browser gives us its own install window (beforeinstallprompt).
+     iPhone and iPad have no such window, so a sheet shows the three things to press. */
+  const UA = navigator.userAgent, apple = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/.test(UA);
+  const app = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, inside = /FBAN|FBAV|Instagram|Snapchat|musical_ly|Line\/|; wv\)/.test(UA) || (apple && !/Safari\//.test(UA));
+  const PICTURES = { share: '<path d="M12 15V3M8 6.6 12 3l4 3.6M7 10H5.5v11h13V10H17"/>', add: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>', check: '<path d="m5 12.5 4.6 4.6L19 7.5"/>', dots: '<path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3.4"/>', copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M5 15.5A2 2 0 0 1 3.5 13.6V6a2.5 2.5 0 0 1 2.5-2.500h7.600a2 2 0 0 1 1.900 1.500"/>', open: '<circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/>' };
+  let offer = null; const can = !app && !framed && !window.OFFLINE && location.protocol !== 'file:', home = $('home');
+  function steps() {
+    const H = T.home, list = H[inside ? 'inside' : apple ? (/CriOS|EdgiOS|FxiOS/.test(UA) ? 'iosChrome' : 'safari') : 'android'];
+    $('home-title').textContent = H.title; $('home-lead').textContent = H.lead; $('home-now').textContent = H.now; $('home-copy').textContent = H.copy; $('home-close').textContent = H.close;
+    $('home-steps').innerHTML = list.map(([p, b, s]) => `<li><svg viewBox="0 0 24 24" aria-hidden="true">${PICTURES[p]}</svg><div><b>${b}</b>${s && `<small>${s}</small>`}</div></li>`).join('');
+    $('home-copy').hidden = !inside; $('home-now').hidden = !offer; home.showModal ? home.showModal() : home.setAttribute('open', '');
+  }
+  const shut = () => home.close ? home.close() : home.removeAttribute('open');
+  const ask = async () => { const window = offer; offer = null; $('home-now').hidden = true; await window.prompt(); const { outcome } = await window.userChoice; if (outcome === 'accepted' || !(apple || android)) $('install').hidden = true; };
+  $('install').hidden = !(can && (apple || android));
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (!can) return; offer = e; $('install').hidden = $('home-now').hidden = false; });
+  addEventListener('appinstalled', () => { $('install').hidden = true; if (home.open) shut(); });
+  navigator.getInstalledRelatedApps?.().then(all => { if (all.length) $('install').hidden = true; }).catch(() => {});   // already on this phone
+  $('install').onclick = () => offer ? ask().catch(steps) : steps();
+  $('home-now').onclick = () => { shut(); ask().catch(e => console.warn(e)); };
+  $('home-close').onclick = shut; home.onclick = e => { if (e.target === home) shut(); };
+  $('home-copy').onclick = async () => { $('home-copy').textContent = await copy($('open').href) ? T.home.copied : $('open').href; };
 
   speak(lang); Stage.idle(); setTimeout(loadModel, 600);
 }

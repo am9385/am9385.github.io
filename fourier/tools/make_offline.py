@@ -11,7 +11,7 @@ page = read("index.html")
 css = read("css/style.css").replace("../assets/outfit.woff2", "data:font/woff2;base64," + b64(raw("assets/outfit.woff2")))
 for n in ("400", "600"):
     css = css.replace(f"../assets/arabic-{n}.woff2", "data:font/woff2;base64," + b64(raw(f"assets/arabic-{n}.woff2")))
-page = page.replace('<link rel="manifest" href="manifest.webmanifest">', "").replace("assets/icon-192.png", "data:image/png;base64," + b64(raw("assets/icon-192.png")))
+page = page.replace('<link rel="manifest" href="manifest.webmanifest">', "").replace('<link rel="apple-touch-icon" href="assets/icon-180.png">', "").replace("assets/icon-192.png", "data:image/png;base64," + b64(raw("assets/icon-192.png")))
 page = page.replace('<link rel="stylesheet" href="css/style.css">', "<style>\n" + css + "</style>")
 page = page.replace("assets/aiu-logo.png", "data:image/png;base64," + b64(raw("assets/aiu-logo.png")), 2)
 page = page.replace('<link rel="icon" href="data:', '<link rel="icon" href="data:')

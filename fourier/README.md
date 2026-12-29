@@ -59,6 +59,12 @@ Press **Live mode**, speak, and play a tone from another phone. The page finds t
 while you speak. To hear the result, use headphones. Without them the sound goes back into the microphone and squeals;
 the page then turns the sound off.
 
+## Add to the Home Screen
+The **Install app** button is at the top of the page.
+- Android and laptops (Chrome, Edge): the browser opens its own install window.
+- iPhone and iPad: a website cannot open such a window, so the page shows the steps: Share, Add to Home Screen, Add.
+- The button hides when the page is already open as an app.
+
 ## Recording and files
 
 - Press **Record and clean**, speak as long as you want (up to 5 minutes), then press **Stop**.
