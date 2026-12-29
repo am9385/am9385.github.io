@@ -21,6 +21,7 @@ files = {
     "models/voice.bin": b64(raw("models/voice.bin")),
     "models/bands.bin": b64(raw("models/bands.bin")),
     "assets/sample-voice.mp3": b64(raw("assets/sample-voice.mp3")),
+    **{n: b64(raw(n)) for n in ("vendor/media.js", "js/fourier.js", "js/long-worker.js", "engine/fast.wasm", "engine/mp3.wasm", "models/fast.bin")},
 }
 helpers = json.dumps(read("js/fourier.js") + "\n" + read("js/worker.js")).replace("</", "<\\/")
 packed = "<script>window.OFFLINE={" + ",".join(f'"{k}":"{v}"' for k, v in files.items()) + ',"code":' + helpers + "}</script>\n"

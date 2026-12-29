@@ -11,6 +11,7 @@
   let file = '', long = 0, mine = false, over = [0, 0];   // name of the uploaded recording, its full length, "the page made this noise itself", voice above noise
   let lang = 'en', clock = 0, looking = false, cutting = false, hearing = false, squeal = false;
   let auto = false, cuts = [], tonesFound = [], editing = 0, listening = false, quieter = 0;            // cuts = the red bars: { f, lo, hi, own }
+  let big = null, gift = null;                          // big = a long recording or a film: { seconds, film }. gift = a file that another app sent
   let before = null, after = null, X = null, job = null, removed = 0, heard = true, far = false, problem = '', cleanNote = '', at = 0, ticking = false;
   const waves = { before: null, after: null }, loud = { before: null, after: null };   // loud = the versions that you hear
 
@@ -22,9 +23,9 @@
   /* ---------- words: words.js has every sentence in two languages; this is what it may ask about ---------- */
   const say = {
     get state() { return state; }, get kind() { return now(); }, get file() { return file; }, get problem() { return problem || (sealed ? 'window' : ''); }, get sealed() { return sealed; }, get late() { return late; }, get cuts() { return cuts; }, get own() { return cuts.some(c => c.own); }, get mine() { return mine; }, get heard() { return heard; }, get editing() { return editing; },
-    get outside() { return outside(); }, get cleanNote() { return cleanNote; }, get long() { return long; }, get X() { return X; }, get samples() { return before.length; }, get seconds() { return before.length / Sound.rate; }, get removed() { return removed; }, get quieter() { return quieter; }, get far() { return far; }, get took() { return took; },
-    get filled() { return weak && outside() && !cleanNote; }, get over() { return over; }, get left() { return left(); }, get loading() { return !VoiceModel.ready && outside() && !failed; }, get percent() { return Math.round((state === 'work' && !this.loading ? job.progress : VoiceModel.progress) * 100); }, get modelFailed() { return failed; },
-    get playing() { return Sound.position() !== null; }, get noiseOn() { return Sound.noiseOn(); }, get listening() { return listening; }, get looking() { return looking; }, get clock() { return clock; }, get ending() { return clock > Sound.MAX - 30; }, get cutting() { return cutting; }, get hearing() { return hearing; }, get squeal() { return squeal; },
+    get outside() { return outside(); }, get cleanNote() { return cleanNote; }, get long() { return long; }, get X() { return X; }, get big() { return big; }, get gift() { return gift?.name; }, get samples() { return before.length; }, get seconds() { return big ? big.seconds : before.length / Sound.rate; }, get removed() { return removed; }, get quieter() { return quieter; }, get far() { return far; }, get took() { return took; },
+    get filled() { return !big && weak && outside() && !cleanNote; }, get over() { return over; }, get left() { return left(); }, get loading() { return !big && !VoiceModel.ready && outside() && !failed; }, get percent() { return Math.round((state === 'work' && !this.loading ? job.progress : VoiceModel.progress) * 100); }, get modelFailed() { return failed; },
+    get playing() { return where() !== null; }, get noiseOn() { return Sound.noiseOn(); }, get listening() { return listening; }, get looking() { return looking; }, get clock() { return clock; }, get ending() { return clock > Sound.MAX - 30; }, get cutting() { return cutting; }, get hearing() { return hearing; }, get squeal() { return squeal; },
   };
   const book = Words(say); let T = book[lang];
   function speak(next) {                               // change the language of the page
@@ -37,7 +38,7 @@
     back: '<path d="M8 5L4 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11H8"/>',
     stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="#fff"/>', play: '<path d="M8.7 5.5l10.6 6.5-10.6 6.5z" fill="#fff"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="4"/>',
   };
-  const icon = () => ({ idle: 'mic', ask: 'mic', rec: 'stop', mixed: 'bars', seen: 'erase', work: 'erase', cut: 'wave', done: Sound.position() !== null ? 'pause' : 'play', live: cutting && cuts.length ? 'back' : 'erase' })[state];
+  const icon = () => ({ idle: gift ? 'wave' : 'mic', ask: 'mic', rec: 'stop', mixed: 'bars', seen: 'erase', work: 'erase', cut: 'wave', done: where() !== null ? 'pause' : 'play', live: cutting && cuts.length ? 'back' : 'erase' })[state];
 
   /* switch the main button off or on, and give it the keyboard focus back */
   let hadFocus = false;
@@ -58,12 +59,12 @@
 text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formula[state]?.() || ''; if ($('formula').innerHTML !== f) $('formula').innerHTML = f; text('facts', T.facts[state]?.() || '');
     }
     text('label', T.label[state]()); const name = icon(); if (name && $('icon').dataset.name !== name) { $('icon').dataset.name = name; $('icon').innerHTML = ICON[name]; }
-    if (next !== undefined) held = false; lock(busy || held, false); $('go').classList.toggle('busy', state === 'work' || (state === 'done' && Sound.position() !== null));
+    if (next !== undefined) held = false; lock(busy || held, false); $('go').classList.toggle('busy', state === 'work' || (state === 'done' && where() !== null));
     $('restart').hidden = ['idle', 'rec', 'done'].includes(state) || (state === 'ask' && !late);
-    $('compare').hidden = $('after').hidden = state !== 'done'; $('slow').hidden = $('upload').hidden = state !== 'idle'; $('live').hidden = state !== 'idle' || !Live.possible; $('listen').hidden = !(state === 'live' || (state === 'seen' && !auto && heard)); $('listen').setAttribute('aria-pressed', state === 'live' ? hearing : listening); text('listen', T.listen()); text('restart', T.restart()); $('setup').hidden = state !== 'idle';
-    $('options').hidden = state !== 'idle'; $('sample').hidden = !(state === 'idle' || (state === 'seen' && !heard)); text('sample', T.sample());
+    $('compare').hidden = $('after').hidden = state !== 'done'; $('slow').hidden = $('upload').hidden = state !== 'idle'; $('live').hidden = state !== 'idle' || !Live.possible; if (state === 'idle' && gift) $('slow').hidden = $('live').hidden = true; $('listen').hidden = !(state === 'live' || (state === 'seen' && !auto && heard)); $('listen').setAttribute('aria-pressed', state === 'live' ? hearing : listening); text('listen', T.listen()); text('restart', T.restart()); $('setup').hidden = state !== 'idle' || !!gift;
+    $('options').hidden = state !== 'idle'; $('sample').hidden = !((state === 'idle' && !gift) || (state === 'seen' && !heard)); text('sample', T.sample());
     document.querySelector('.switch').hidden = $('model').hidden = state !== 'idle';
-    const blocked = state === 'idle' && sealed; $('gate').hidden = !blocked; $('go').hidden = blocked; if (blocked) $('slow').hidden = $('live').hidden = $('setup').hidden = true; $('save').hidden = framed;
+    const blocked = state === 'idle' && sealed && !gift; $('gate').hidden = !blocked; $('go').hidden = blocked; if (blocked) $('slow').hidden = $('live').hidden = $('setup').hidden = true; $('save').hidden = framed; $('edit').hidden = !!big; text('save', T.save()); document.querySelector('.switch').style.visibility = gift ? 'hidden' : '';
     for (const b of document.querySelectorAll('[data-noise]')) b.setAttribute('aria-pressed', b.dataset.noise === kind);
     for (const b of document.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed', b.dataset.side === side);
     $('level').style.visibility = now() === 'none' ? 'hidden' : ''; $('deep').checked = outside(); $('deep').disabled = now() === 'none';
@@ -80,10 +81,17 @@ text('title', T.title[state]()); text('sub', T.sub[state]()); const f = T.formul
     const timer = setInterval(modelText, 250); VoiceModel.load().catch(e => { console.warn(e); failed = true; }).finally(() => { clearInterval(timer); modelText(); });
   }
 
+  /* a long recording is played from its file, not from the memory. Sound.play is only for sounds under 5 minutes */
+  let tape = null;                                     // { before, after: <audio>, on, seconds, blob, name }
+  const where = () => tape ? tape.on ? Math.min(1, tape.on.currentTime / tape.seconds) : null : Sound.position();
+  const quietNow = () => { if (tape) { tape.on?.pause(); tape.on = null; } Sound.stop(); };
+  function roll(from, ended) { const a = tape[side], me = tape; tape.on?.pause(); tape.on = a; a.currentTime = from * tape.seconds; a.onended = () => { if (me.on === a) { me.on = null; ended(); } }; a.play().catch(e => { if (e.name !== 'AbortError' && me.on === a) { me.on = null; show(); } }); }
+  function eject() { if (tape) { quietNow(); for (const a of [tape.before, tape.after]) { URL.revokeObjectURL(a.src); a.removeAttribute('src'); a.load(); } tape = null; } }
+
   /* ---------- the steps ---------- */
   function reset() {
-    run++; late = false; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
-    Object.assign(D, { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], play: null, idle: true, from: 0 });
+    run++; late = false; Sound.finish(); Live.stop(); cutting = hearing = squeal = looking = false; eject(); big = gift = null; awake?.release?.().catch(() => {}); awake = null; Sound.stop(); Sound.stopNoise(); before = after = X = job = null; at = 0; side = 'after'; file = ''; long = 0; cuts = []; editing = 0; listening = false; quieter = 0; Fourier.fit(0); heard = true; cleanNote = ''; ring(0);
+    Object.assign(D, { wave: null, waveTo: null, ghost: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], play: null, idle: true, from: 0 });
     Stage.set({ view: 0, split: 0, fall: 0, swap: 0, tint: 0 }); show('idle'); Stage.idle();
   }
 
@@ -114,12 +122,30 @@ problem = refused(e);
   /* ---------- a recording that the person already has ---------- */
   async function openFile(f) {
     if (!f) return; reset(); problem = ''; const me = run; file = f.name; show('ask');
+    if (Long.possible) { const about = await Long.info(f); if (me !== run) return;     // long recordings and films go another way
+      if (about?.silent) { file = ''; problem = 'badfile'; return show('idle'); }
+      if (about && (about.seconds > Sound.MAX + 1 || about.video)) return whole(f, about, me); }
     try { await Sound.open(); const { sound, seconds } = await Sound.read(await f.arrayBuffer()); if (me !== run) return;
       if (seconds < 1) throw Error('short');
       if (seconds > Sound.MAX + 1) long = seconds;
       before = Sound.fade(sound);
     } catch (e) { if (me !== run) return; file = ''; problem = e?.message === 'short' ? 'shortfile' : 'badfile'; show('idle'); return; }
     auto = true; loadModel(); recorded();
+  }
+  /* ---------- a lecture, or a film: js/long.js cleans it part by part ---------- */
+  let awake = null;
+  async function whole(f, about, me) {
+    big = { seconds: about.seconds, film: !!about.video }; job = { progress: 0, start: performance.now() }; const mine = job, N = Fourier.COUNT, tall = new Array(N).fill(0), low = new Array(N).fill(0); let top = .05;
+    navigator.wakeLock?.request('screen').then(w => me === run ? awake = w : w.release()).catch(() => {});       // the phone must not fall asleep
+    Object.assign(D, { idle: false, wave: low, ghost: tall, filled: 1, from: 0, seconds: about.seconds, voice: null }); Object.assign(Stage.now, { view: 0, split: 0, fall: 0, swap: 0, tint: 1 }); show('work'); Stage.draw();
+    const timer = setInterval(() => { if (me !== run) return clearInterval(timer); ring(mine.progress); text('sub', T.sub.work()); text('label', T.label.work()); }, 100), raw = [new Array(N).fill(0), new Array(N).fill(0)];
+    const options = { alive: () => me === run, onProgress: p => mine.progress = p, onPart(a, b, peak) {
+      if (me !== run) return; const m = peak[0].length; for (const s of [0, 1]) for (let i = Math.floor(a * N); i < Math.min(N, Math.ceil(b * N)); i++) { let v = 0; for (let k = Math.floor(i * m / N); k < (i + 1) * m / N; k++) v = Math.max(v, peak[s][k] || 0); raw[s][i] = v; }
+      top = Math.max(top, ...raw[0]); D.ghost = waves.before = Stage.level(raw[0], top); D.wave = waves.after = Stage.level(raw[1], top); Stage.draw(); } };
+    let r; try { r = await (about.video ? Long.film(f, about, options) : Long.clean(f, about, options)); } catch (e) { console.warn(e); if (me === run) { reset(); problem = 'badfile'; show('idle'); } return; } finally { clearInterval(timer); setTimeout(() => { if (state !== 'work') Long.stop(); }, 1000); }
+    if (!r || me !== run) return; awake?.release?.().catch(() => {}); awake = null;
+    const blob = r.film || r.mp3, media = b => { const a = document.createElement('audio'); a.preload = 'auto'; a.src = URL.createObjectURL(b); return a; }; took = (performance.now() - mine.start) / 1000; quieter = r.quieter; over = r.over; far = r.level < -62; at = 0; side = 'after';
+    tape = { before: media(f), after: media(blob), on: null, seconds: about.seconds, blob, name: file.replace(/\.[^.]+$/, '') + ' clean.' + (r.kind || 'mp3') }; D.ghost = null; ring(0); show('done'); Stage.draw();
   }
   async function sample() {
     reset(); problem = ''; auto = false; const me = run; await Sound.open();
@@ -262,21 +288,21 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   let liveTap = null, liveCut = null;
 
   /* ---------- before and after ---------- */
-  function tick() { const p = Sound.position(); if (p !== null) { at = p; D.play = p; ring(p); if (Stage.now.swap === 0) Stage.draw(); requestAnimationFrame(tick); } else ticking = false; }
-  function play() { listening = false; if (at > .985) at = 0; Sound.play(loud[side], at, () => { at = 0; D.play = null; ring(0); Stage.draw(); show(); }); show(); if (!ticking) { ticking = true; tick(); } }
+  function tick() { const p = where(); if (p !== null) { at = p; D.play = p; ring(p); if (Stage.now.swap === 0) Stage.draw(); requestAnimationFrame(tick); } else ticking = false; }
+  function play() { listening = false; if (at > .9995 || (!tape && at > .985)) at = 0; const ended = () => { at = 0; D.play = null; ring(0); Stage.draw(); show(); }; tape ? roll(at, ended) : Sound.play(loud[side], at, ended); show(); if (!ticking) { ticking = true; tick(); } }
   async function choose(next) {
-    if (next === side) return; const playing = Sound.position() !== null; if (playing) at = Sound.position(); side = next; if (playing) play(); show();
+    if (next === side) return; const playing = where() !== null; if (playing) at = where(); side = next; if (playing) play(); show();
     D.wave = waves[next === 'before' ? 'after' : 'before']; D.waveTo = waves[next]; Stage.now.swap = 0;
     const me = run; await Stage.set({ swap: 1, tint: next === 'after' ? 1 : 0 }, 450); if (me === run && side === next) { D.wave = waves[next]; D.waveTo = null; Stage.now.swap = 0; Stage.draw(); }
   }
 
   /* ---------- buttons, taps and keys ---------- */
-  const main = { idle: () => record(true), rec: () => Sound.finish(), mixed: transform, seen: remove, cut: goBack, live: () => liveCut(), done() { if (Sound.position() !== null) { at = Sound.position(); Sound.stop(); show(); } else play(); } };
+  const main = { idle: () => gift ? openFile(gift) : record(true), rec: () => Sound.finish(), mixed: transform, seen: remove, cut: goBack, live: () => liveCut(), done() { if (where() !== null) { at = where(); quietNow(); show(); } else play(); } };
   $('go').onclick = () => main[state]?.();
   $('sample').onclick = () => state === 'seen' ? addNoise() : sample();
   $('restart').onclick = $('again').onclick = reset;
   $('upload').onclick = () => { Sound.open().catch(() => {}); $('file').click(); };
-  $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; openFile(f); };
+  $('file').onchange = () => { const f = $('file').files[0]; openFile(f); $('file').value = ''; };
   addEventListener('dragover', e => { e.preventDefault(); body.classList.toggle('drop', state === 'idle' || state === 'done'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) body.classList.remove('drop'); });
   addEventListener('drop', e => { e.preventDefault(); body.classList.remove('drop'); if (state === 'idle' || state === 'done') openFile(e.dataTransfer.files[0]); });
@@ -288,9 +314,9 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
     const me = run; Sound.stop(); at = 0; auto = false; editing++; Object.assign(D, { play: null, wave: waves.before, waveTo: null }); Stage.set({ fall: 0, tint: 0, swap: 0, view: 0, split: 1 }); paint(); ring(0); show('seen'); lock(true); await Stage.set({ view: 1 }, 900); if (me === run) lock(false);
   };
   $('save').onclick = async () => {
-    const sound = Sound.wav(loud.after), name = (file ? file.replace(/\.[^.]+$/, '') + ' clean' : 'clean-voice') + '.wav';
+    const sound = tape ? tape.blob : Sound.wav(loud.after), name = tape ? tape.name : (file ? file.replace(/\.[^.]+$/, '') + ' clean' : 'clean-voice') + '.wav';
     if (navigator.standalone === true) {                  // the installed app on an iPhone has no download list: use the Share window (Files, WhatsApp ...)
-      const files = [new File([sound], name, { type: 'audio/wav' })];
+      const files = [new File([sound], name, { type: sound.type })];
       if (navigator.canShare?.({ files })) try { return await navigator.share({ files }); } catch (e) { if (e.name === 'AbortError') return; console.warn(e); }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(sound); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -299,7 +325,7 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   /* tap = switch and play. Hold Before = hear the noisy sound only while the finger is down. */
   for (const b of document.querySelectorAll('[data-side]')) {
     let since = 0;
-    const press = () => { if ($('go').disabled) return; choose(b.dataset.side); if (Sound.position() === null) play(); };
+    const press = () => { if ($('go').disabled) return; choose(b.dataset.side); if (where() === null) play(); };
     b.onpointerdown = e => { if (e.button) return; since = performance.now(); try { b.setPointerCapture(e.pointerId); } catch {} press(); };
     b.onpointerup = b.onpointercancel = () => { if (since && performance.now() - since > 450 && b.dataset.side === 'before') choose('after'); since = 0; };
     b.onclick = e => { if (!e.detail) press(); };          // keyboard
@@ -319,7 +345,7 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   Stage.canvas.onclick = e => {
     if (state === 'live') liveTap(Stage.which(e));
     if (state === 'seen' && heard && !auto && Stage.now.view === 1) toggle(Stage.which(e));
-    if (state === 'done' && !$('go').disabled) { at = Stage.at(e); D.play = at; if (Sound.position() !== null) play(); else Stage.draw(); }
+    if (state === 'done' && !$('go').disabled) { at = Stage.at(e); D.play = at; if (where() !== null) play(); else Stage.draw(); }
   };
   addEventListener('keydown', e => {
     if (e.target.closest('button,input,a')) return;
@@ -351,6 +377,12 @@ over = [before, after].map(a => Loudness.level(a, Sound.rate) - Loudness.quiet(a
   $('home-now').onclick = () => { shut(); ask().catch(e => console.warn(e)); };
   $('home-close').onclick = shut; home.onclick = e => { if (e.target === home) shut(); };
   $('home-copy').onclick = async () => { $('home-copy').textContent = await copy($('open').href) ? T.home.copied : $('open').href; };
+
+  /* a recording that WhatsApp or another app sent with Share (Android, installed app): sw.js keeps it for this moment */
+  if (new URLSearchParams(location.search).has('shared')) (async () => {
+    history.replaceState(null, '', location.pathname); const box = await caches.open('shared-file'), r = await box.match('file'); if (!r) return; await box.delete('file');
+    const type = r.headers.get('content-type') || ''; gift = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'recording'), { type }); if (state === 'idle') show();
+  })().catch(e => console.warn(e));
 
   speak(lang); Stage.idle(); setTimeout(loadModel, 600);
 }

@@ -11,7 +11,7 @@ const Stage = (() => {
   /* animated values, all 0..1. view: time to frequency. split: plum to navy and red. fall: the noise disappears.
      swap: one wave to another. tint: plum wave to navy wave */
   const now = { view: 0, split: 0, fall: 0, swap: 0, tint: 0 };
-  const data = { wave: null, waveTo: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, from: 0, idle: true };
+  const data = { wave: null, waveTo: null, ghost: null, filled: 1, voice: null, voiceTo: null, noise: null, tones: [], label: '', cut: '', play: null, seconds: 5.5, from: 0, idle: true };
   let W = 0, H = 0, move = null, hot = -1, frame = 0;
 
   const peaks = a => { const s = a.length / N, out = new Array(N).fill(0); for (let i = 0; i < N; i++) for (let k = Math.floor(i * s); k < (i + 1) * s; k += 2) out[i] = Math.max(out[i], Math.abs(a[k] || 0)); return out; };
@@ -36,7 +36,7 @@ const Stage = (() => {
     // axis
     g.fillStyle = SOFT; g.font = `${small ? 13 : big ? 19 : 15}px ${fonts}`; g.textAlign = 'center';
     g.globalAlpha = clamp(now.view * 2 - 1); for (const n of [1, 2, 3, 4]) { const f = n * Fourier.STEP * 20; g.fillText(f.toLocaleString('en-US') + (n === 4 ? ' Hz' : ''), X(f), H - 8); }
-    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const all = data.seconds, every = [.5, 1, 2, 5, 10, 15, 30, 60].find(s => all / s <= (small ? 6 : 10)) || 60, from = Math.ceil(data.from / every) * every, name = t => data.from + all >= 60 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : t + ' s'; for (let t = from; t <= data.from + all; t += every) { const x = p + (t - data.from) / all * (W - 2 * p); g.textAlign = x < 20 ? 'left' : x > W - 24 ? 'right' : 'center'; g.fillText(name(t), x, H - 8); } }
+    if (!data.idle) { g.globalAlpha = clamp(1 - now.view * 2); const all = data.seconds, every = [.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].find(s => all / s <= (small ? 6 : 10)) || 3600, from = Math.ceil(data.from / every) * every, name = t => data.from + all >= 60 ? `${all >= 3600 ? Math.floor(t / 3600) + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') : Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : t + ' s'; for (let t = from; t <= data.from + all; t += every) { const x = p + (t - data.from) / all * (W - 2 * p); g.textAlign = x < 20 ? 'left' : x > W - 24 ? 'right' : 'center'; g.fillText(name(t), x, H - 8); } }
     g.globalAlpha = 1;
     for (let i = 0; i < N; i++) {
       const x = p + i * slot + (slot - w) / 2, v = ease(clamp(now.view * 1.7 - .7 * i / N));
@@ -44,6 +44,7 @@ const Stage = (() => {
       let a = data.wave ? data.waveTo ? lerp(data.wave[i], data.waveTo[i], ease(now.swap)) : data.wave[i] : 0, known = data.wave && i / N < data.filled;
       if (!known) a = data.idle && !calm ? .05 + .34 * Math.abs(Math.sin(i * .19 - t * .5) * Math.sin(i * .047 + t * .23)) * Math.sin(Math.PI * i / N) + .05 * Math.sin(i * 1.7 + t * 1.1) ** 2 : data.idle ? .1 : .012;
       const half = a * (mid - 8);
+      if (data.ghost && now.view === 0) { const h = data.ghost[i] * (mid - 8); bar(x, mid - h, mid + h, w, rgb(PLUM), .22); }
       const wave = mix(PLUM, NAVY, now.tint), dim = data.play !== null && i / N > data.play ? .28 : 1;
       if (!data.voice || now.view === 0) { bar(x, mid - half, mid + half, w, rgb(known ? wave : data.idle ? mix(RED, NAVY, i / N) : LINE), data.idle ? .2 : dim); continue; }
       // frequency: voice on the floor, noise on top of it

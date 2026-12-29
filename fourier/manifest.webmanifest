@@ -67,5 +67,27 @@
    "platform": "webapp",
    "url": "https://am9385.github.io/fourier/manifest.webmanifest"
   }
- ]
+ ],
+ "share_target": {
+  "action": "./?share",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "sound",
+     "accept": [
+      "audio/*",
+      "video/*",
+      ".opus",
+      ".ogg",
+      ".m4a",
+      ".mp3",
+      ".wav",
+      ".aac"
+     ]
+    }
+   ]
+  }
+ }
 }

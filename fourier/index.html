@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Fourier">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css?v=8">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body data-state="idle">
 
@@ -63,10 +63,10 @@
     <div id="options">
       <label class="switch" for="deep"><input id="deep" type="checkbox" role="switch" checked><span></span><b data-t="deep">Remove outside sounds too</b></label>
       <p id="model"></p>
-      <button id="upload" class="soft" data-t="upload">Upload a recording</button><input id="file" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" hidden>
+      <button id="upload" class="soft" data-t="upload">Upload audio or video</button><input id="file" type="file" accept="audio/*,video/*,.mkv,.mov,.mp4,.webm,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" hidden>
     </div>
     <div id="after" hidden>
-      <button id="save" class="soft" data-t="save">Save sound</button>
+      <button id="save" class="soft" >Save sound</button>
       <button id="edit" class="plain" data-t="edit">Edit the bars</button>
       <button id="again" class="plain" data-t="again">Record again</button>
     </div>
@@ -81,14 +81,15 @@
   <div id="home-end"><button id="home-now" class="soft" hidden></button><button id="home-copy" class="soft" hidden></button><button id="home-close" class="soft"></button></div>
 </dialog>
 
-<script src="js/fourier.js?v=8"></script>
-<script src="js/noise.js?v=8"></script>
-<script src="js/recorder.js?v=8"></script>
-<script src="js/voice-model.js?v=8"></script>
-<script src="js/loudness.js?v=8"></script>
-<script src="js/live.js?v=8"></script>
-<script src="js/words.js?v=8"></script>
-<script src="js/stage.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/fourier.js?v=9"></script>
+<script src="js/noise.js?v=9"></script>
+<script src="js/recorder.js?v=9"></script>
+<script src="js/voice-model.js?v=9"></script>
+<script src="js/loudness.js?v=9"></script>
+<script src="js/long.js?v=9"></script>
+<script src="js/live.js?v=9"></script>
+<script src="js/words.js?v=9"></script>
+<script src="js/stage.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>

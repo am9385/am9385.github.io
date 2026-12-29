@@ -1,6 +1,6 @@
 # Fourier sound cleaner
 
-Record or upload a voice, see its frequencies, delete the noise, and hear the clean voice. Live mode does it while you speak.
+Record or upload a voice, a lecture or a video, see its frequencies, delete the noise, and hear the clean voice. Live mode does it while you speak.
 A live test of the Fourier Transform for MAT312 Differential Equations, Alamein International University.
 
 Live website: https://am9385.github.io/fourier/
@@ -75,6 +75,19 @@ The **Install app** button is at the top of the page.
 An FFT needs 2^n samples. A short sound gets zeros at the end. A long sound is cut into blocks of about 5 seconds that
 overlap by half, and each block goes through the same three steps (`Fourier.Long` in `js/fourier.js`).
 
+## Long recordings and videos
+A file longer than 5 minutes, or a video, goes another way (`js/long.js`):
+1. `vendor/media.js` reads the file in parts. The file is never opened as a whole, so two hours fit in the memory of a phone.
+2. 16 short looks tell how loud the voice is and which whistles are there.
+3. Every processor core takes a part of 20 seconds to 2 minutes (`js/long-worker.js`): Fourier transform, a light neural network (GTCRN), inverse transform, one loudness, MP3. Every part starts 4.6 seconds early, and the MP3 parts fit together without a gap.
+4. In a video the pictures are copied as they are; only the sound changes.
+
+Measured with a lecture of two hours (M4A): 31 to 43 seconds in Chrome on a laptop with an Intel i7-10750H (6 cores). A phone needs longer.
+The light network is nearly as good as the big one: in a test with ten noisy computer voices its PESQ score was 0.04 lower on average.
+
+## Share from WhatsApp (Android)
+Install the app first. Then press Share on a voice message and choose Fourier. iPhones do not give this to websites: save the message in Files, then upload it.
+
 ## How the page finds a whistle
 
 A voice always moves a little, so its energy spreads around each frequency. A whistle from a phone or a machine
@@ -111,6 +124,9 @@ It does not measure the noise that is left while the person speaks.
 Copy the folder into a GitHub repository that has Pages on, then push. This version lives in `am9385.github.io/fourier`.
 
 ## Credits
+- `models/fast.bin`: the weights of [GTCRN](https://github.com/Xiaobin-Rong/gtcrn) by Xiaobin Rong, MIT License. Changed: stored as 16-bit numbers, and it runs in our own program (`engine/fast.c`).
+- `engine/mp3.wasm`: [LAME](https://lame.sourceforge.io) 3.99, LGPL. `sh engine/build.sh /path/to/lame` builds it again.
+- `vendor/media.js`: [Mediabunny](https://mediabunny.dev), MPL 2.0, not changed.
 
 - `models/voice.bin`: the weights of `dpdfnet2_48khz_hr` from [DPDFNet](https://github.com/ceva-ip/DPDFNet) by Ceva, Apache License 2.0. Changed: stored as 16-bit numbers, and it runs in our own program (`engine/engine.c`).
 - `models/bands.bin`: trained for this project on computer voices.
