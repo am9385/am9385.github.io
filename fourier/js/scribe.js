@@ -3,15 +3,20 @@ const Scribe = (() => {
   const RATE = 16000, PIECE = 30, possible = !!navigator.gpu && !window.OFFLINE && self === top && location.protocol !== 'file:' && !matchMedia('(pointer: coarse)').matches;
   let worker = null, open = new Map(), n = 0, onLoad = null, onBit = null, ready = null;
   const ask = (type, data, give = []) => new Promise((ok, no) => { open.set(++n, { ok, no }); worker.postMessage({ n, type, data }, give); });
-  function load(progress) {
-    onLoad = progress;
+  let kind = '';
+  /* model: 'fast' or 'exact' */
+  function load(model, progress) {
+    if (ready && model !== kind) stop(); kind = model; onLoad = progress;
     return ready ??= (async () => {
       const terms = await (await fetch('models/terms.txt')).text(); Terms.load(terms);
       await new Promise((ok, no) => {
         worker = new Worker('js/scribe-worker.js', { type: 'module' }); worker.onerror = e => { const x = Error(e.message || 'The text helper did not start'); no(x); for (const q of open.values()) q.no(x); };
         worker.onmessage = ({ data }) => { if (data.ready) return ok(); if (data.bit !== undefined) return onBit?.(data.bit); if (data.total) return onLoad?.(data.loaded / data.total); const q = open.get(data.n); open.delete(data.n); data.error ? q.no(Error(data.error)) : q.ok(data.r); };
       });
-      await ask('load');
+      await ask('load', model);
+      /* Some graphics cards give wrong numbers without an error (a GTX 1650 Ti with an old driver did). One known sentence shows it */
+      const known = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await (await fetch('assets/sample-voice.mp3')).arrayBuffer()), r = await ask('write', { sound: known.getChannelData(0).slice() });
+      if (!['everyone', 'short', 'voice', 'message', 'every', 'word'].every(w => r.text.toLowerCase().includes(w))) throw Object.assign(Error('This graphics card gives wrong words: ' + r.text.slice(0, 80)), { card: true });
     })().catch(e => { stop(); throw e; });
   }
   function stop() { worker?.terminate(); worker = null; ready = null; for (const q of open.values()) q.no(Error('stopped')); open.clear(); }
@@ -24,7 +29,9 @@ const Scribe = (() => {
   const arabic = t => (t.match(/[\u0621-\u064a]/g) || []).length, latin = t => (t.match(/[a-z]/gi) || []).length;
   /* sound(from, to) gives 16,000 samples a second. onPiece(i, { at, text, lines }) comes after every piece, and again when a piece was corrected */
   async function write(sound, seconds, { alive = () => true, onPiece, onProgress, onLive } = {}) {
-    const all = []; let at = 0; const say = (i, r) => { all[i] = { ...all[i], ...r, text: Terms.fix(r.raw) }; onPiece?.(i, all[i]); };
+    const all = []; let at = 0; Terms.learn([]); const say = (i, r) => { const p = { ...all[i], ...r }; all[i] = { ...p, text: Terms.fix(p.raw) }; onPiece?.(i, all[i]); };
+    /* a new term was learned from this recording: look at the older pieces again */
+    const again = () => { if (Terms.learn(all.map(p => p.text))) all.forEach((p, i) => { const t = Terms.fix(p.raw); if (t !== p.text) say(i, {}); }); };
     const hear = async (s, language) => { const r = await ask('write', { sound: s, language }); return { raw: r.text.trim(), words: r.words }; };
     /* The model guesses the language of every piece. In an Arabic lecture, a piece in English only is nearly always a wrong guess */
     const mostly = () => { let a = 0, l = 0; for (const p of all) { a += arabic(p.raw); l += latin(p.raw); } return a > l ? 'ar' : ''; };
@@ -33,6 +40,7 @@ const Scribe = (() => {
       const s = await sound(at, Math.min(seconds, at + PIECE)); if (!alive()) return null; const end = at + PIECE >= seconds ? s.length : cut(s), piece = s.slice(0, end); let live = ''; const here = at; onBit = bit => { live += bit; if (alive()) onLive?.(all.length, { at: here, text: Terms.fix(live.trim()) }); }; let r = await hear(piece); onBit = null; if (!alive()) return null;
       const i = all.length; all.push({ at, end: at + end / RATE }); say(i, r);
       for (let k = Math.max(0, i - 3); k <= i; k++) if (mostly() && wrong(all[k])) { const p = all[k], t = await sound(p.at, p.end); if (!alive()) return null; say(k, { ...await hear(t, 'ar'), again: true }); }
+      again();
       at += end / RATE; onProgress?.(Math.min(1, at / seconds));
     }
     return alive() ? all : null;

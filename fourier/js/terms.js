@@ -25,9 +25,9 @@ const Terms = (() => {
     }
     return row[m];
   }
-  let list = [], keep = new Set(), bySize = null; const memory = new Map();
-  /* text: "word sounds count" on each line, then an empty line, then Arabic words that must stay as they are */
-  function load(text) { const [a, b] = text.split('\n\n'); list = a.split('\n').map(l => { const [word, sounds, n] = l.split(' '); return { word, sounds: sounds.split('-'), n: +n }; }); keep = new Set(b.split(/\s+/)); own(typed); }
+  let list = [], keep = new Set(), never = new Set(), heard = [], bySize = null; const memory = new Map(), general = new Map();   // answers that were found before; general does not depend on the recording
+  /* text: "word sounds count" on each line, then an empty line, then Arabic words that stay as they are, then the ones among them that are so common that only a person may change them */
+  function load(text) { const [a, b, c = ''] = text.split('\n\n'); never = new Set(c.split(/\s+/)); list = a.split('\n').map(l => { const [word, sounds, n] = l.split(' '); return { word, sounds: sounds.split('-'), n: +n }; }); keep = new Set(b.split(/\s+/)); own(typed); }
   function best(w) {                                   // w = letters without a prefix
     let top = null, second = 9; for (const t of list) { if (Math.abs(t.sounds.length - w.length) > 4) continue; const size = Math.max(3, Math.min(t.sounds.length, w.length + 1)), c = price(t.sounds, w, .22 * size) / size - .012 * Math.log10(t.n); if (!top || c < top.c) { second = top ? top.c : 9; top = { word: t.word, c }; } else if (c < second) second = c; }
     return top && { ...top, second };
@@ -47,23 +47,32 @@ const Terms = (() => {
       for (const word of a.match(/[a-z][a-z'-]+/gi) || []) { const known = list.filter(t => t.word === word.toLowerCase()); for (const sounds of known.length ? known.map(t => t.sounds) : [spell(word)]) if (sounds.length > 1) mine.push({ word, sounds }); }
     }
   }
-  function ownBest(w) { let top = null; for (const t of mine) { const size = Math.max(3, Math.min(t.sounds.length, w.length + 1)), c = price(t.sounds, w, .2 * size) / size; if (c < (top ? top.c : .15)) top = { word: t.word, c }; } return top; }
+  function ownBest(w, words, limit) { let top = null; for (const t of words) { if (Math.abs(t.sounds.length - w.length) > 4) continue; const size = Math.max(3, Math.min(t.sounds.length, w.length + 1)), c = price(t.sounds, w, limit * size) / size; if (c < (top ? top.c : limit)) top = { word: t.word, c }; } return top; }
+  /* learn: an English term that was written well twice in this recording is also looked for where it was written in Arabic letters */
+  const SMALL = new Set('the and for are was can not but has had have this that with you all one two from they what when will she his her how now out our who get let see yes'.split(' '));
+  let known = new Set(), met = new Map();              // met: word -> the best term of this recording so far
+  function learn(texts) {
+    const count = new Map(); for (const t of texts) for (const w of t.toLowerCase().match(/[a-z]{3,}/g) || []) if (!SMALL.has(w)) count.set(w, (count.get(w) || 0) + 1);
+    if (!texts.length) { known = new Set(); met.clear(); heard = []; memory.clear(); return true; }
+    const fresh = new Set([...count].filter(([w, n]) => n >= 2 && !known.has(w)).map(([w]) => w)); for (const w of fresh) known.add(w); const terms = list.filter(t => fresh.has(t.word)); if (!terms.length) return false;
+    heard.push(...terms); for (const [w, old] of met) { const b = ownFind(w, terms, false); if (b && (!old || b.c < old.c)) { met.set(w, b); memory.delete(w); } } return true;
+  }
   const HEADS = ['', 'ال', 'لل', 'و', 'ف', 'ب', 'ل', 'وال', 'فال', 'بال', 'كال', 'ولل'];
-  function ownFind(w) { let win = null; for (const head of HEADS) { if (!w.startsWith(head) || w.length - head.length < 3) continue; const rest = w.slice(head.length), b = ownBest(rest); if (b && b.c > .05 && (keep.has(w) || keep.has(rest))) continue;   // a real Arabic word changes only when the sounds fit exactly
+  function ownFind(w, words, person) { let win = null; if (!person && never.has(w)) return null; for (const head of HEADS) { if (!w.startsWith(head) || w.length - head.length < 3) continue; const rest = w.slice(head.length), b = ownBest(rest, words, person ? .15 : .06); if (!person && never.has(rest)) continue; if (b && b.c > .05 && (keep.has(w) || keep.has(rest))) continue;   // a real Arabic word changes only when the sounds fit exactly
     if (b && b.c + (head ? .02 : 0) < (win ? win.c : 9)) win = { head, word: b.word, c: b.c + (head ? .02 : 0) }; } return win; }
   const LIMIT = .1, SHORT = .7;                          // chosen with real lectures: a higher limit changes real Arabic words
   function find(token) {
-    const w = plain(token); if (w.length < 3) return null; if (memory.has(w)) return memory.get(w); let win = mine.length ? ownFind(w) : null; if (win) { memory.set(w, win); return win; } if (keep.has(w)) return null;
+    const w = plain(token); if (w.length < 3) return null; if (memory.has(w)) return memory.get(w); let win = (mine.length && ownFind(w, mine, true)) || null; if (!win) { if (!met.has(w)) met.set(w, ownFind(w, heard, false)); win = met.get(w); } if (win) { memory.set(w, win); return win; } if (keep.has(w)) return null; if (general.has(w)) return general.get(w);
     for (const [head, more] of [['', 0], ['ال', 0], ['لل', 0], ['و', .03], ['ف', .03], ['ب', .03], ['ل', .03], ['ك', .05], ['وال', 0], ['فال', 0], ['بال', 0], ['كال', .02], ['ولل', 0]]) {
       if (!w.startsWith(head)) continue; const rest = w.slice(head.length); if (rest.length < 3 || (head && keep.has(rest))) continue;
       if (!head && /^ال/.test(rest) && rest.length < 7) continue;      // "ال" is "the" here, not the start of an English word
       const b = best(rest); if (b && b.c + more < (win ? win.c : rest.length < 4 ? LIMIT * SHORT : LIMIT)) win = { head, word: b.word, c: b.c + more };
     }
-    memory.set(w, win); return win;
+    general.set(w, win); return win;
   }
   const HEAD = { 'لل': 'لل', 'ولل': 'ولل' };
   /* swaps work on whole words, with any way of writing أ, ى and ة */
   const swap = text => { for (const [a, b] of swaps) { const n = a.split(' ').length, parts = text.split(/(\s+)/); for (let i = 0; i < parts.length; i += 2) { const some = parts.slice(i, i + n * 2 - 1), end = (some[some.length - 1] || '').match(/[^\p{L}\p{N}]*$/u)[0]; if (plain(some.filter((x, k) => k % 2 === 0).join(' ')).slice(0, end ? -end.length : undefined) === a) parts.splice(i, some.length, b + end); } text = parts.join(''); } return text; };
   const fix = text => swap(text).replace(/[\u0621-\u0652\u0671-\u06d3]+/g, t => { const r = find(t); return r ? (r.head ? (HEAD[r.head] || r.head) + ' ' : '') + r.word : t; }).replace(/([\u0621-\u064a])(?=[a-z])/gi, '$1 ');
-  return { load, own, fix, find, best, price, plain };
+  return { load, own, learn, fix, find, best, price, plain };
 })();
